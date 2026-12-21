@@ -1,0 +1,4 @@
+# HTTPS automático (Let's Encrypt) para o domínio definido em .env
+{$DOMAIN} {
+	reverse_proxy web:80
+}

@@ -1,0 +1,91 @@
+# Produção: `docker compose up -d --build` (requer .env — veja .env.example)
+# Desenvolvimento local (só o banco): `docker compose up -d postgres`
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: eventos-match-postgres
+    restart: unless-stopped
+    # Host 5433 → container 5432 (evita conflito com um Postgres nativo na 5432).
+    # Em produção a api usa a rede interna (postgres:5432), sem depender disso.
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: eventos_match
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d eventos_match"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    shm_size: 64mb
+    mem_limit: 256m
+    cpus: 0.5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/eventos_match?schema=public
+      SESSION_SECRET: ${SESSION_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URL: ${APP_URL}/api/auth/google/callback
+      WEB_ORIGIN: ${APP_URL}
+      APP_URL: ${APP_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Não exposto ao host: acessível só pela rede interna (web/caddy)
+    expose:
+      - "4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 256m
+    cpus: 0.5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - "80"
+    mem_limit: 64m
+    cpus: 0.2
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: eventos-match-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    mem_limit: 128m
+    cpus: 0.3
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

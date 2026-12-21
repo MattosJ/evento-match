@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GroupMode {
+  DAY
+  DAY_TIME
+}
+
+enum MatchRule {
+  ALL
+  MAJORITY
+}
+
+enum GroupStatus {
+  OPEN
+  CONFIRMED
+}
+
+model User {
+  id             String         @id @default(cuid())
+  googleId       String         @unique
+  name           String
+  email          String
+  avatarUrl      String?
+  createdAt      DateTime       @default(now())
+  ownedGroups    Group[]        @relation("GroupOwner")
+  memberships    GroupMember[]
+  availabilities Availability[]
+
+  @@map("users")
+}
+
+model Group {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  title          String
+  mode           GroupMode      @default(DAY)
+  matchRule      MatchRule      @default(MAJORITY)
+  startDate      DateTime?
+  endDate        DateTime?
+  slotStartHour  Int            @default(8) // início do grid de horários (inclusivo)
+  slotEndHour    Int            @default(22) // fim do grid de horários (exclusivo)
+  status         GroupStatus    @default(OPEN)
+  // Slot confirmado: "YYYY-MM-DD" (modo DAY) ou "YYYY-MM-DDTHH:mm" (modo DAY_TIME)
+  confirmedSlot  String?
+  ownerId        String
+  owner          User           @relation("GroupOwner", fields: [ownerId], references: [id])
+  createdAt      DateTime       @default(now())
+  members        GroupMember[]
+  availabilities Availability[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id       String   @id @default(cuid())
+  groupId  String
+  userId   String
+  joinedAt DateTime @default(now())
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model Availability {
+  id       String  @id @default(cuid())
+  groupId  String
+  userId   String
+  dateStr  String // "YYYY-MM-DD"
+  hourSlot String? // "19:00" (nulo no modo DAY)
+  group    Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, userId])
+  @@map("availabilities")
+}

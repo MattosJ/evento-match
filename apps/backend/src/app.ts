@@ -1,0 +1,30 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express } from 'express';
+import { authRouter } from './auth/auth.routes';
+import { env } from './env';
+import { groupsRouter } from './groups/groups.routes';
+import { errorHandler } from './middleware/error';
+
+export function createApp(): Express {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+  app.use(express.json());
+  app.use(cookieParser(env.SESSION_SECRET));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/groups', groupsRouter);
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Rota não encontrada' });
+  });
+  app.use(errorHandler);
+
+  return app;
+}
