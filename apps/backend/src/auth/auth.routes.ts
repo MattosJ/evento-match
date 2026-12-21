@@ -20,11 +20,19 @@ const googleClient = new OAuth2Client(
   env.GOOGLE_REDIRECT_URL,
 );
 
-const oauthStateCookieOptions: CookieOptions = {
+// Secure apenas quando o app é servido via HTTPS (ex.: atrás de proxy/Caddy/Vercel).
+const secureCookie =
+  process.env.WEB_ORIGIN?.startsWith('https://') ?? process.env.NODE_ENV === 'production';
+
+const oauthStateCookieBaseOptions: CookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
-  secure: env.NODE_ENV === 'production',
+  secure: secureCookie,
   path: '/',
+};
+
+const oauthStateCookieOptions: CookieOptions = {
+  ...oauthStateCookieBaseOptions,
   maxAge: 10 * 60 * 1000,
 };
 
@@ -50,7 +58,7 @@ authRouter.get('/google/callback', async (req, res) => {
   if (!code || !state || !expectedState || state !== expectedState) {
     throw new HttpError(400, 'Falha na validação do fluxo OAuth (state inválido)');
   }
-  res.clearCookie(OAUTH_STATE_COOKIE, { path: '/' });
+  res.clearCookie(OAUTH_STATE_COOKIE, oauthStateCookieBaseOptions);
 
   let idToken: string | undefined;
   try {
