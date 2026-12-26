@@ -1,9 +1,18 @@
 import { Router } from 'express';
+import {
+  createGroupInvite,
+  listGroupInvites,
+  listPendingInvites,
+  revokeGroupInvite,
+} from '../invites/invites.service';
 import { requireAuth, resolveOptionalUser } from '../middleware/require-auth';
 import {
   codeParamSchema,
   confirmSlotSchema,
   createGroupSchema,
+  createInviteSchema,
+  groupIdParamSchema,
+  groupInviteParamsSchema,
   joinGroupSchema,
   replaceAvailabilitySchema,
 } from './groups.schemas';
@@ -25,17 +34,42 @@ groupsRouter.post('/', requireAuth, async (req, res) => {
   res.status(201).json({ group });
 });
 
-/** Entra em um grupo pelo código (idempotente). */
+/** Entra em um grupo pelo código (idempotente; grupos restritos exigem convite). */
 groupsRouter.post('/join', requireAuth, async (req, res) => {
   const { code } = joinGroupSchema.parse(req.body);
-  const result = await joinGroup(req.user.id, code);
+  const result = await joinGroup(req.user, code);
   res.json(result);
 });
 
-/** Grupos do usuário autenticado (criados ou ingressados via convite) com métricas. */
+/** Grupos do usuário autenticado + convites pendentes para o e-mail da conta. */
 groupsRouter.get('/my', requireAuth, async (req, res) => {
-  const groups = await getMyGroups(req.user.id);
-  res.json({ groups });
+  const [groups, pendingInvites] = await Promise.all([
+    getMyGroups(req.user.id),
+    listPendingInvites(req.user.id, req.user.email),
+  ]);
+  res.json({ groups, pendingInvites });
+});
+
+/** Lista os convites por e-mail de um grupo restrito (somente o criador). */
+groupsRouter.get('/:id/invites', requireAuth, async (req, res) => {
+  const { id } = groupIdParamSchema.parse(req.params);
+  const invites = await listGroupInvites(req.user.id, id);
+  res.json({ invites });
+});
+
+/** Convida um e-mail Google para um grupo restrito (somente o criador). */
+groupsRouter.post('/:id/invites', requireAuth, async (req, res) => {
+  const { id } = groupIdParamSchema.parse(req.params);
+  const { email } = createInviteSchema.parse(req.body);
+  const invite = await createGroupInvite(req.user.id, id, email);
+  res.status(201).json({ invite });
+});
+
+/** Remove um convite pendente de um grupo restrito (somente o criador). */
+groupsRouter.delete('/:id/invites/:inviteId', requireAuth, async (req, res) => {
+  const { id, inviteId } = groupInviteParamsSchema.parse(req.params);
+  await revokeGroupInvite(req.user.id, id, inviteId);
+  res.status(204).send();
 });
 
 /**
@@ -46,7 +80,7 @@ groupsRouter.get('/my', requireAuth, async (req, res) => {
 groupsRouter.get('/:code', async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
   const user = await resolveOptionalUser(req);
-  const view = await getGroupView(code, user?.id);
+  const view = await getGroupView(code, user);
   res.json(view);
 });
 

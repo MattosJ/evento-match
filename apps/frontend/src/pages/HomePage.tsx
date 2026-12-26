@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/CreateGroupModal';
 import { JoinGroupCard } from '../components/JoinGroupCard';
+import { MyGroupsLink } from '../components/MyGroupsLink';
 import { api } from '../lib/api';
 import type { User } from '../types';
 
@@ -13,6 +14,7 @@ type AuthState =
 export function HomePage() {
   const navigate = useNavigate();
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
+  const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,10 +36,17 @@ export function HomePage() {
           try {
             await api.joinGroup(pending);
           } catch {
-            // Código inválido/grupo inexistente: a página do grupo exibe o erro/prévia.
+            // Código inválido/grupo restrito sem convite: a página do grupo exibe erro/prévia.
           }
-          if (!cancelled) navigate(`/g/${pending}`);
         }
+        if (cancelled) return;
+        try {
+          const count = await api.fetchPendingInvitesCount();
+          if (!cancelled) setPendingInvitesCount(count);
+        } catch {
+          // A bolinha é complementar; não bloqueia a tela inicial.
+        }
+        if (!cancelled && pending !== null) navigate(`/g/${pending}`);
       } catch {
         if (!cancelled) setAuth({ status: 'anonymous' });
       }
@@ -61,9 +70,7 @@ export function HomePage() {
         <h1>Eventos Match</h1>
         {isLoggedIn && (
           <div className="header-right">
-            <Link className="nav-pill" to="/my-groups">
-              Meus Grupos
-            </Link>
+            <MyGroupsLink pendingInvitesCount={pendingInvitesCount} />
             <LoggedUser user={auth.user} />
           </div>
         )}

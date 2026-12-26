@@ -13,6 +13,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<GroupMode>('DAY');
   const [matchRule, setMatchRule] = useState<MatchRule>('MAJORITY');
+  const [creatorOnlyInvite, setCreatorOnlyInvite] = useState(false);
   const [useRange, setUseRange] = useState(false);
   const [startDate, setStartDate] = useState(() => todayStr());
   const [endDate, setEndDate] = useState(() => addDays(todayStr(), 14));
@@ -57,6 +58,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
         matchRule,
         startDate: useRange ? startDate : null,
         endDate: useRange ? endDate : null,
+        creatorOnlyInvite,
         ...(mode === 'DAY_TIME' ? { slotStartHour: startHour, slotEndHour: endHour } : {}),
       });
       onCreated(group);
@@ -138,6 +140,40 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
                 ? 'Um slot só aparece como match se todos os membros puderem.'
                 : 'Um slot aparece como match se mais da metade dos membros puder.'}
             </p>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Só o criador convida</span>
+            <div className="choice-cards" role="radiogroup" aria-label="Só o criador convida">
+              <label className={creatorOnlyInvite ? 'choice-card' : 'choice-card active'}>
+                <input
+                  type="radio"
+                  name="creatorOnlyInvite"
+                  checked={!creatorOnlyInvite}
+                  onChange={() => setCreatorOnlyInvite(false)}
+                />
+                <span className="choice-body">
+                  <strong>Não</strong>
+                  <span className="choice-desc">
+                    Qualquer pessoa com o link ou código pode entrar no grupo.
+                  </span>
+                </span>
+              </label>
+              <label className={creatorOnlyInvite ? 'choice-card active' : 'choice-card'}>
+                <input
+                  type="radio"
+                  name="creatorOnlyInvite"
+                  checked={creatorOnlyInvite}
+                  onChange={() => setCreatorOnlyInvite(true)}
+                />
+                <span className="choice-body">
+                  <strong>Sim</strong>
+                  <span className="choice-desc">
+                    Apenas você poderá convidar pessoas informando o e-mail Google delas.
+                  </span>
+                </span>
+              </label>
+            </div>
           </div>
 
           <label className="check">

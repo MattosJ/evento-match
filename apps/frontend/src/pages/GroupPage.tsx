@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { GroupInvitesCard } from '../components/GroupInvitesCard';
 import { MatchList } from '../components/MatchList';
+import { MyGroupsLink } from '../components/MyGroupsLink';
 import { api } from '../lib/api';
 import { weekdayShort } from '../lib/calendar';
 import { formatConfirmedSlot, formatDate } from '../lib/format';
@@ -27,6 +29,7 @@ export function GroupPage() {
   const { code = '' } = useParams();
   const [view, setView] = useState<GroupView | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
@@ -39,6 +42,16 @@ export function GroupPage() {
       setView(groupView);
       setMe(user);
       setError(null);
+
+      if (user === null) {
+        setPendingInvitesCount(0);
+      } else {
+        try {
+          setPendingInvitesCount(await api.fetchPendingInvitesCount());
+        } catch {
+          setPendingInvitesCount(0);
+        }
+      }
     } catch (err) {
       setView(null);
       setError(err instanceof Error ? err.message : 'Erro inesperado');
@@ -89,6 +102,7 @@ export function GroupPage() {
       <GroupPreviewView
         preview={view}
         loggedIn={me !== null}
+        pendingInvitesCount={pendingInvitesCount}
         joining={joining}
         joinError={joinError}
         onJoin={() => void handleJoin()}
@@ -143,7 +157,9 @@ export function GroupPage() {
         mode={group.mode}
         matchRule={group.matchRule}
         confirmed={confirmed}
+        creatorOnlyInvite={group.creatorOnlyInvite}
         showMyGroups
+        pendingInvitesCount={pendingInvitesCount}
       />
 
       {confirmed && (
@@ -163,7 +179,11 @@ export function GroupPage() {
         </section>
       )}
 
-      {!confirmed && (
+      {!confirmed && group.creatorOnlyInvite && isOwner && (
+        <GroupInvitesCard groupId={group.id} />
+      )}
+
+      {!confirmed && !group.creatorOnlyInvite && (
         <section className="card">
           <h2>Convidar</h2>
           <p className="muted small-hint">
@@ -253,7 +273,9 @@ interface GroupHeaderProps {
   mode: GroupMode;
   matchRule: MatchRule;
   confirmed: boolean;
+  creatorOnlyInvite: boolean;
   showMyGroups: boolean;
+  pendingInvitesCount: number;
 }
 
 function GroupHeader({
@@ -262,7 +284,9 @@ function GroupHeader({
   mode,
   matchRule,
   confirmed,
+  creatorOnlyInvite,
   showMyGroups,
+  pendingInvitesCount,
 }: GroupHeaderProps) {
   return (
     <header className="page-header">
@@ -272,17 +296,18 @@ function GroupHeader({
           <span className="code-chip">{code}</span> ·{' '}
           {mode === 'DAY' ? 'só dias' : 'dia e horário'} ·{' '}
           {matchRule === 'ALL' ? 'exige todos' : 'maioria > 50%'} ·{' '}
+          {creatorOnlyInvite && (
+            <>
+              <span className="badge badge-restricted">só criador convida</span> ·{' '}
+            </>
+          )}
           <span className={confirmed ? 'badge badge-ok' : 'badge'}>
             {confirmed ? 'Confirmado' : 'Aberto'}
           </span>
         </p>
       </div>
       <div className="header-right">
-        {showMyGroups && (
-          <Link className="nav-pill" to="/my-groups">
-            Meus Grupos
-          </Link>
-        )}
+        {showMyGroups && <MyGroupsLink pendingInvitesCount={pendingInvitesCount} />}
         <a className="link" href="/">
           ← Início
         </a>
@@ -294,6 +319,7 @@ function GroupHeader({
 interface GroupPreviewViewProps {
   preview: GroupPreview;
   loggedIn: boolean;
+  pendingInvitesCount: number;
   joining: boolean;
   joinError: string | null;
   onJoin: () => void;
@@ -302,11 +328,12 @@ interface GroupPreviewViewProps {
 function GroupPreviewView({
   preview,
   loggedIn,
+  pendingInvitesCount,
   joining,
   joinError,
   onJoin,
 }: GroupPreviewViewProps) {
-  const { group, slots } = preview;
+  const { group, slots, canJoin } = preview;
 
   return (
     <main className="container">
@@ -316,27 +343,44 @@ function GroupPreviewView({
         mode={group.mode}
         matchRule={group.matchRule}
         confirmed={group.status === 'CONFIRMED'}
+        creatorOnlyInvite={group.creatorOnlyInvite}
         showMyGroups={loggedIn}
+        pendingInvitesCount={pendingInvitesCount}
       />
 
-      <section className="card">
-        <h2>Você foi convidado para este grupo</h2>
-        <p className="muted small-hint">
-          Entre no grupo para ver os membros, marcar sua disponibilidade e participar da escolha da
-          melhor data.
-        </p>
-        <div className="row-actions">
-          <button type="button" className="button" disabled={joining} onClick={onJoin}>
-            {joining ? 'Entrando…' : 'Entrar no grupo'}
-          </button>
-        </div>
-        {!loggedIn && (
-          <p className="muted small-hint join-hint">
-            Você entrará com sua conta do Google.
+      {canJoin ? (
+        <section className="card">
+          <h2>Você foi convidado para este grupo</h2>
+          <p className="muted small-hint">
+            Entre no grupo para ver os membros, marcar sua disponibilidade e participar da escolha
+            da melhor data.
           </p>
-        )}
-        {joinError !== null && <p className="error join-error">{joinError}</p>}
-      </section>
+          <div className="row-actions">
+            <button type="button" className="button" disabled={joining} onClick={onJoin}>
+              {joining ? 'Entrando…' : 'Entrar no grupo'}
+            </button>
+          </div>
+          {!loggedIn && (
+            <p className="muted small-hint join-hint">
+              Você entrará com sua conta do Google.
+            </p>
+          )}
+          {joinError !== null && <p className="error join-error">{joinError}</p>}
+        </section>
+      ) : (
+        <section className="card restricted-card">
+          <h2>Grupo restrito por convite do criador</h2>
+          <p className="muted small-hint">
+            Este grupo é restrito a convidados autorizados pelo criador. Peça ao criador para
+            enviar um convite ao seu e-mail Google.
+          </p>
+          <p className="muted small-hint">
+            {loggedIn
+              ? 'Se você já recebeu um convite, aceite-o em Meus Grupos.'
+              : 'Se você já recebeu um convite, entre com sua conta Google e aceite-o em Meus Grupos.'}
+          </p>
+        </section>
+      )}
 
       <section className="card">
         <div className="card-head">

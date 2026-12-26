@@ -69,6 +69,9 @@ function previewLeakChecks(
     'avatarUrl',
     'email',
     'joinedAt',
+    'invites',
+    'inviteId',
+    'invitedById',
   ];
   return (
     forbiddenKeys.every((key) => !payload.includes(`"${key}"`)) &&
@@ -89,9 +92,20 @@ async function smokeUser(suffix: string) {
   });
 }
 
-const [owner, guest] = await Promise.all([smokeUser('owner'), smokeUser('guest')]);
+const [owner, guest, invitee, linker] = await Promise.all([
+  smokeUser('owner'),
+  smokeUser('guest'),
+  smokeUser('invitee'),
+  smokeUser('linker'),
+]);
 const ownerCookie = cookieFor(owner.id);
 const guestCookie = cookieFor(guest.id);
+const inviteeCookie = cookieFor(invitee.id);
+const linkerCookie = cookieFor(linker.id);
+
+function findGroupSummary(response: { json: any }, id: string): any {
+  return (response.json?.groups ?? []).find((item: any) => item.id === id);
+}
 
 check('GET /api/health → 200', (await call(null, 'GET', '/api/health')).status === 200);
 check(
@@ -109,6 +123,11 @@ const created = await call(ownerCookie, 'POST', '/api/groups', {
   slotEndHour: 23,
 });
 check('POST /api/groups → 201', created.status === 201, created.json);
+check(
+  'POST /api/groups sem creatorOnlyInvite → default false (compatibilidade)',
+  created.json?.group?.creatorOnlyInvite === false,
+  created.json?.group,
+);
 const code: string = created.json?.group?.code ?? '';
 const groupId: string = created.json?.group?.id ?? '';
 check('grupo criado com code de 6 chars', code.length === 6, code);
@@ -158,6 +177,8 @@ const emptyPreviewOk = (response: { status: number; json: any }): boolean =>
   response.json?.group?.mode === 'DAY_TIME' &&
   response.json?.group?.matchRule === 'MAJORITY' &&
   response.json?.group?.status === 'OPEN' &&
+  response.json?.group?.creatorOnlyInvite === false &&
+  response.json?.canJoin === true &&
   Array.isArray(response.json?.slots) &&
   response.json.slots.length === 0 &&
   previewLeakChecks(response, previewForbidden);
@@ -262,6 +283,7 @@ check('GET /api/groups/:code → 200', details.status === 200);
 check(
   'GET /api/groups/:code como membro → visão completa intacta (members/availabilities/match)',
   details.json?.preview === undefined &&
+    details.json?.group?.creatorOnlyInvite === false &&
     details.json?.members?.length === 2 &&
     details.json?.availabilities?.length === 6 &&
     details.json?.match?.totalMembers === 2,
@@ -324,9 +346,348 @@ check(
   ownerConfirmedSummary,
 );
 
-// Limpeza dos dados de teste (cascade remove membros e disponibilidades).
-await prisma.group.deleteMany({ where: { ownerId: { in: [owner.id, guest.id] } } });
-await prisma.user.deleteMany({ where: { id: { in: [owner.id, guest.id] } } });
+/* ---------- grupos restritos (somente criador convida) + convites ---------- */
+
+const restrictedCreated = await call(ownerCookie, 'POST', '/api/groups', {
+  title: 'Jantar restrito',
+  mode: 'DAY',
+  matchRule: 'ALL',
+  creatorOnlyInvite: true,
+});
+const restrictedCode: string = restrictedCreated.json?.group?.code ?? '';
+const restrictedId: string = restrictedCreated.json?.group?.id ?? '';
+check(
+  'POST /api/groups com creatorOnlyInvite=true → 201 e flag salva',
+  restrictedCreated.status === 201 &&
+    restrictedCreated.json?.group?.creatorOnlyInvite === true &&
+    restrictedCode.length === 6 &&
+    restrictedId.length > 0,
+  restrictedCreated.json,
+);
+
+const restrictedPath = `/api/groups/${restrictedCode}`;
+const restrictedInvitesPath = `/api/groups/${restrictedId}/invites`;
+const restrictedForbidden = [
+  owner.id,
+  guest.id,
+  invitee.id,
+  linker.id,
+  'Smoke owner',
+  'Smoke guest',
+  'Smoke invitee',
+  'Smoke linker',
+  '@test.local',
+];
+
+const restrictedAnonPreview = await call(null, 'GET', restrictedPath);
+const restrictedGuestPreview = await call(guestCookie, 'GET', restrictedPath);
+const restrictedPreviewOk = (response: { status: number; json: any }): boolean =>
+  response.status === 200 &&
+  response.json?.preview === true &&
+  response.json?.group?.id === restrictedId &&
+  response.json?.group?.name === 'Jantar restrito' &&
+  response.json?.group?.code === restrictedCode &&
+  response.json?.group?.mode === 'DAY' &&
+  response.json?.group?.matchRule === 'ALL' &&
+  response.json?.group?.creatorOnlyInvite === true &&
+  response.json?.canJoin === false &&
+  Array.isArray(response.json?.slots) &&
+  response.json.slots.length === 0 &&
+  previewLeakChecks(response, restrictedForbidden);
+check(
+  'GET /api/groups/:code restrito anônimo → prévia com canJoin=false e sem dados sensíveis',
+  restrictedPreviewOk(restrictedAnonPreview),
+  restrictedAnonPreview.json,
+);
+check(
+  'GET /api/groups/:code restrito não-convidado → canJoin=false',
+  restrictedPreviewOk(restrictedGuestPreview),
+  restrictedGuestPreview.json,
+);
+
+const blockedJoin = await call(guestCookie, 'POST', '/api/groups/join', {
+  code: restrictedCode,
+});
+check(
+  'POST /api/groups/join em grupo restrito sem convite → 403 com mensagem exata',
+  blockedJoin.status === 403 &&
+    blockedJoin.json?.error ===
+      'Este grupo é restrito a convidados autorizados pelo criador.',
+  blockedJoin.json,
+);
+
+const anonListInvites = await call(null, 'GET', restrictedInvitesPath);
+const guestListInvites = await call(guestCookie, 'GET', restrictedInvitesPath);
+const guestCreateInvite = await call(guestCookie, 'POST', restrictedInvitesPath, {
+  email: 'x@test.local',
+});
+check('GET /api/groups/:id/invites sem sessão → 401', anonListInvites.status === 401, anonListInvites.json);
+check('GET /api/groups/:id/invites por não-criador → 403', guestListInvites.status === 403, guestListInvites.json);
+check('POST /api/groups/:id/invites por não-criador → 403', guestCreateInvite.status === 403, guestCreateInvite.json);
+const defaultGroupInvites = await call(ownerCookie, 'GET', `/api/groups/${groupId}/invites`);
+check('GET /api/groups/:id/invites em grupo padrão → 400', defaultGroupInvites.status === 400, defaultGroupInvites.json);
+
+const invalidInvite = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: 'nao-e-email',
+});
+check('POST /api/groups/:id/invites com e-mail inválido → 400', invalidInvite.status === 400, invalidInvite.json);
+const memberInvite = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: owner.email.toUpperCase(),
+});
+check('POST /api/groups/:id/invites para e-mail já membro → 409', memberInvite.status === 409, memberInvite.json);
+
+const inviteeInviteCreated = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: `  ${invitee.email.toUpperCase()}  `,
+});
+const inviteeInviteId: string = inviteeInviteCreated.json?.invite?.id ?? '';
+check(
+  'POST /api/groups/:id/invites → 201, e-mail normalizado e status PENDING',
+  inviteeInviteCreated.status === 201 &&
+    inviteeInviteId.length > 0 &&
+    inviteeInviteCreated.json?.invite?.email === invitee.email.toLowerCase() &&
+    inviteeInviteCreated.json?.invite?.status === 'PENDING' &&
+    inviteeInviteCreated.json?.invite?.invitedById === owner.id,
+  inviteeInviteCreated.json,
+);
+const duplicateInvite = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: invitee.email,
+});
+check('POST /api/groups/:id/invites duplicado PENDING → 409', duplicateInvite.status === 409, duplicateInvite.json);
+
+const listInvites = await call(ownerCookie, 'GET', restrictedInvitesPath);
+check(
+  'GET /api/groups/:id/invites (criador) → lista e-mail e status',
+  listInvites.status === 200 &&
+    listInvites.json?.invites?.length === 1 &&
+    listInvites.json.invites[0]?.id === inviteeInviteId &&
+    listInvites.json.invites[0]?.email === invitee.email.toLowerCase() &&
+    listInvites.json.invites[0]?.status === 'PENDING',
+  listInvites.json,
+);
+
+const inviteeMyBefore = await call(inviteeCookie, 'GET', myGroupsPath);
+const pendingForInvitee = (inviteeMyBefore.json?.pendingInvites ?? []).find(
+  (item: any) => item.inviteId === inviteeInviteId,
+);
+check(
+  'GET /api/groups/my (convidado) → pendingInvites com campos esperados e grupo fora dos ativos',
+  inviteeMyBefore.status === 200 &&
+    (inviteeMyBefore.json?.groups ?? []).every((item: any) => item.id !== restrictedId) &&
+    pendingForInvitee?.groupId === restrictedId &&
+    pendingForInvitee?.groupName === 'Jantar restrito' &&
+    pendingForInvitee?.groupCode === restrictedCode &&
+    pendingForInvitee?.mode === 'DAY' &&
+    pendingForInvitee?.matchRule === 'ALL' &&
+    pendingForInvitee?.ownerName === owner.name &&
+    Object.keys(pendingForInvitee).sort().join(',') ===
+      'groupCode,groupId,groupName,inviteId,matchRule,mode,ownerName',
+  pendingForInvitee,
+);
+const guestMyBeforeInvite = await call(guestCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my (sem convite) → pendingInvites vazio',
+  guestMyBeforeInvite.status === 200 &&
+    Array.isArray(guestMyBeforeInvite.json?.pendingInvites) &&
+    guestMyBeforeInvite.json.pendingInvites.length === 0,
+  guestMyBeforeInvite.json,
+);
+
+const inviteeRestrictedPreview = await call(inviteeCookie, 'GET', restrictedPath);
+check(
+  'GET /api/groups/:code restrito para convidado pendente → canJoin=true',
+  inviteeRestrictedPreview.status === 200 &&
+    inviteeRestrictedPreview.json?.preview === true &&
+    inviteeRestrictedPreview.json?.group?.creatorOnlyInvite === true &&
+    inviteeRestrictedPreview.json?.canJoin === true &&
+    previewLeakChecks(inviteeRestrictedPreview, restrictedForbidden),
+  inviteeRestrictedPreview.json,
+);
+
+const acceptByWrongEmail = await call(guestCookie, 'POST', `/api/invites/${inviteeInviteId}/accept`);
+check('POST /api/invites/:id/accept por outro e-mail → 403', acceptByWrongEmail.status === 403, acceptByWrongEmail.json);
+
+const accepted = await call(inviteeCookie, 'POST', `/api/invites/${inviteeInviteId}/accept`);
+check(
+  'POST /api/invites/:id/accept → 200 e status ACCEPTED',
+  accepted.status === 200 && accepted.json?.invite?.status === 'ACCEPTED',
+  accepted.json,
+);
+const acceptedAgain = await call(inviteeCookie, 'POST', `/api/invites/${inviteeInviteId}/accept`);
+check(
+  'POST /api/invites/:id/accept novamente → idempotente e sem duplicar membro',
+  acceptedAgain.status === 200 && acceptedAgain.json?.invite?.status === 'ACCEPTED',
+  acceptedAgain.json,
+);
+
+const inviteeMyAfter = await call(inviteeCookie, 'GET', myGroupsPath);
+const restrictedInviteeSummary = findGroupSummary(inviteeMyAfter, restrictedId);
+check(
+  'GET /api/groups/my após aceitar → grupo ativo (membro) e convite fora de pendingInvites',
+  inviteeMyAfter.status === 200 &&
+    restrictedInviteeSummary?.role === 'member' &&
+    restrictedInviteeSummary?.creatorOnlyInvite === true &&
+    restrictedInviteeSummary?.membersCount === 2 &&
+    (inviteeMyAfter.json?.pendingInvites ?? []).every(
+      (item: any) => item.inviteId !== inviteeInviteId,
+    ),
+  inviteeMyAfter.json,
+);
+const inviteeDetails = await call(inviteeCookie, 'GET', restrictedPath);
+check(
+  'GET /api/groups/:code restrito após aceitar → visão completa de membro (sem duplicar)',
+  inviteeDetails.status === 200 &&
+    inviteeDetails.json?.preview === undefined &&
+    inviteeDetails.json?.group?.creatorOnlyInvite === true &&
+    inviteeDetails.json?.members?.length === 2,
+  inviteeDetails.json,
+);
+const inviteMemberAgain = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: invitee.email,
+});
+check('POST /api/groups/:id/invites para quem já entrou → 409', inviteMemberAgain.status === 409, inviteMemberAgain.json);
+
+// Convidado recusa, criador reenvia e o convidado entra pelo link/código.
+const guestInviteCreated = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: guest.email,
+});
+const guestInviteId: string = guestInviteCreated.json?.invite?.id ?? '';
+check(
+  'POST /api/groups/:id/invites (segundo convidado) → 201 PENDING',
+  guestInviteCreated.status === 201 &&
+    guestInviteId.length > 0 &&
+    guestInviteCreated.json?.invite?.status === 'PENDING',
+  guestInviteCreated.json,
+);
+const guestMyInvited = await call(guestCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my (convidado) → convite pendente visível',
+  (guestMyInvited.json?.pendingInvites ?? []).some((item: any) => item.inviteId === guestInviteId),
+  guestMyInvited.json,
+);
+const declineByWrongEmail = await call(inviteeCookie, 'POST', `/api/invites/${guestInviteId}/decline`);
+check('POST /api/invites/:id/decline por outro e-mail → 403', declineByWrongEmail.status === 403, declineByWrongEmail.json);
+const declined = await call(guestCookie, 'POST', `/api/invites/${guestInviteId}/decline`);
+check(
+  'POST /api/invites/:id/decline → 200 e status DECLINED',
+  declined.status === 200 && declined.json?.invite?.status === 'DECLINED',
+  declined.json,
+);
+const guestMyDeclined = await call(guestCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my após recusar → convite sai de pendingInvites',
+  (guestMyDeclined.json?.pendingInvites ?? []).every((item: any) => item.inviteId !== guestInviteId),
+  guestMyDeclined.json,
+);
+const blockedAfterDecline = await call(guestCookie, 'POST', '/api/groups/join', {
+  code: restrictedCode,
+});
+check('POST /api/groups/join após recusar convite → 403', blockedAfterDecline.status === 403, blockedAfterDecline.json);
+
+const ownerListDeclined = await call(ownerCookie, 'GET', restrictedInvitesPath);
+const declinedInviteRow = (ownerListDeclined.json?.invites ?? []).find(
+  (item: any) => item.id === guestInviteId,
+);
+check(
+  'GET /api/groups/:id/invites (criador) → status DECLINED visível',
+  declinedInviteRow?.status === 'DECLINED',
+  ownerListDeclined.json,
+);
+const renewedInvite = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: guest.email,
+});
+check(
+  'POST /api/groups/:id/invites em e-mail com convite DECLINED → reenvia PENDING (mesma linha)',
+  renewedInvite.status === 201 &&
+    renewedInvite.json?.invite?.id === guestInviteId &&
+    renewedInvite.json?.invite?.status === 'PENDING',
+  renewedInvite.json,
+);
+const guestPreviewInvited = await call(guestCookie, 'GET', restrictedPath);
+check(
+  'GET /api/groups/:code restrito para convidado reenviado → canJoin=true',
+  guestPreviewInvited.status === 200 &&
+    guestPreviewInvited.json?.preview === true &&
+    guestPreviewInvited.json?.canJoin === true,
+  guestPreviewInvited.json,
+);
+const joinedRestrictedViaCode = await call(guestCookie, 'POST', '/api/groups/join', {
+  code: restrictedCode,
+});
+check(
+  'POST /api/groups/join com convite PENDING → 200, joined=true e convite ACCEPTED',
+  joinedRestrictedViaCode.status === 200 && joinedRestrictedViaCode.json?.joined === true,
+  joinedRestrictedViaCode.json,
+);
+const guestJoinAgain = await call(guestCookie, 'POST', '/api/groups/join', {
+  code: restrictedCode,
+});
+check(
+  'POST /api/groups/join novamente → idempotente (joined=false)',
+  guestJoinAgain.status === 200 && guestJoinAgain.json?.joined === false,
+  guestJoinAgain.json,
+);
+const guestMyJoined = await call(guestCookie, 'GET', myGroupsPath);
+const restrictedGuestSummary = findGroupSummary(guestMyJoined, restrictedId);
+check(
+  'GET /api/groups/my após entrar pelo código → grupo ativo e convite fora de pendingInvites',
+  restrictedGuestSummary?.role === 'member' &&
+    restrictedGuestSummary?.membersCount === 3 &&
+    (guestMyJoined.json?.pendingInvites ?? []).every((item: any) => item.inviteId !== guestInviteId),
+  guestMyJoined.json,
+);
+const ownerListAfterJoin = await call(ownerCookie, 'GET', restrictedInvitesPath);
+const joinedInviteRow = (ownerListAfterJoin.json?.invites ?? []).find(
+  (item: any) => item.id === guestInviteId,
+);
+check(
+  'GET /api/groups/:id/invites (criador) → convite de quem entrou pelo código consta ACCEPTED',
+  joinedInviteRow?.status === 'ACCEPTED',
+  ownerListAfterJoin.json,
+);
+
+// Convite pendente pode ser removido pelo criador e volta a bloquear a entrada.
+const linkerInviteCreated = await call(ownerCookie, 'POST', restrictedInvitesPath, {
+  email: linker.email,
+});
+const linkerInviteId: string = linkerInviteCreated.json?.invite?.id ?? '';
+const linkerPreviewInvited = await call(linkerCookie, 'GET', restrictedPath);
+check(
+  'GET /api/groups/:code restrito para terceiro convidado → canJoin=true',
+  linkerInviteCreated.status === 201 &&
+    linkerPreviewInvited.status === 200 &&
+    linkerPreviewInvited.json?.canJoin === true,
+  linkerPreviewInvited.json,
+);
+const deleteByOther = await call(inviteeCookie, 'DELETE', `${restrictedInvitesPath}/${linkerInviteId}`);
+check('DELETE /api/groups/:id/invites/:inviteId por não-criador → 403', deleteByOther.status === 403, deleteByOther.json);
+const deletePending = await call(ownerCookie, 'DELETE', `${restrictedInvitesPath}/${linkerInviteId}`);
+check('DELETE /api/groups/:id/invites/:inviteId pendente pelo criador → 204', deletePending.status === 204, deletePending.json);
+const linkerMyAfterDelete = await call(linkerCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my após remoção → convite some de pendingInvites',
+  (linkerMyAfterDelete.json?.pendingInvites ?? []).every((item: any) => item.inviteId !== linkerInviteId),
+  linkerMyAfterDelete.json,
+);
+const linkerPreviewAfterDelete = await call(linkerCookie, 'GET', restrictedPath);
+check(
+  'GET /api/groups/:code restrito após remoção → canJoin=false',
+  linkerPreviewAfterDelete.status === 200 && linkerPreviewAfterDelete.json?.canJoin === false,
+  linkerPreviewAfterDelete.json,
+);
+const linkerBlockedJoin = await call(linkerCookie, 'POST', '/api/groups/join', {
+  code: restrictedCode,
+});
+check('POST /api/groups/join após convite removido → 403', linkerBlockedJoin.status === 403, linkerBlockedJoin.json);
+const deleteAccepted = await call(ownerCookie, 'DELETE', `${restrictedInvitesPath}/${inviteeInviteId}`);
+check('DELETE /api/groups/:id/invites/:inviteId de convite aceito → 400', deleteAccepted.status === 400, deleteAccepted.json);
+
+// Limpeza dos dados de teste (cascade remove membros, disponibilidades e convites).
+await prisma.group.deleteMany({
+  where: { ownerId: { in: [owner.id, guest.id, invitee.id, linker.id] } },
+});
+await prisma.user.deleteMany({
+  where: { id: { in: [owner.id, guest.id, invitee.id, linker.id] } },
+});
 await prisma.$disconnect();
 
 console.log(failures === 0 ? '\nTodos os checks passaram' : `\n${failures} check(s) falharam`);

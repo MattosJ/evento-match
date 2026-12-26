@@ -1,4 +1,13 @@
-import type { Group, GroupDetails, GroupMode, GroupView, MatchRule, MyGroup, User } from '../types';
+import type {
+  Group,
+  GroupDetails,
+  GroupInvite,
+  GroupMode,
+  GroupView,
+  MatchRule,
+  MyGroupsData,
+  User,
+} from '../types';
 
 export class ApiError extends Error {
   constructor(
@@ -42,6 +51,8 @@ export interface CreateGroupPayload {
   /** Apenas no modo DAY_TIME (fim exclusivo). */
   slotStartHour?: number;
   slotEndHour?: number;
+  /** True = somente o criador convida por e-mail Google (padrão false). */
+  creatorOnlyInvite: boolean;
 }
 
 export interface SlotPayload {
@@ -77,10 +88,45 @@ export const api = {
     return request('/api/groups/join', { method: 'POST', body: JSON.stringify({ code }) });
   },
 
-  /** Grupos em que o usuário logado é membro (dono ou convidado) + métricas. */
-  async fetchMyGroups(): Promise<MyGroup[]> {
-    const data = await request<{ groups: MyGroup[] }>('/api/groups/my');
-    return data.groups;
+  /** Grupos em que o usuário logado é membro (dono ou convidado) + convites pendentes. */
+  fetchMyGroups(): Promise<MyGroupsData> {
+    return request('/api/groups/my');
+  },
+
+  /** Quantidade de convites pendentes do usuário (para a bolinha em Meus Grupos). */
+  async fetchPendingInvitesCount(): Promise<number> {
+    const data = await request<MyGroupsData>('/api/groups/my');
+    return data.pendingInvites.length;
+  },
+
+  /** Convites por e-mail de um grupo restrito (somente o criador). */
+  async fetchGroupInvites(groupId: string): Promise<GroupInvite[]> {
+    const data = await request<{ invites: GroupInvite[] }>(
+      `/api/groups/${encodeURIComponent(groupId)}/invites`,
+    );
+    return data.invites;
+  },
+
+  createGroupInvite(groupId: string, email: string): Promise<{ invite: GroupInvite }> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}/invites`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  deleteGroupInvite(groupId: string, inviteId: string): Promise<void> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/invites/${encodeURIComponent(inviteId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  acceptInvite(inviteId: string): Promise<{ invite: GroupInvite }> {
+    return request(`/api/invites/${encodeURIComponent(inviteId)}/accept`, { method: 'POST' });
+  },
+
+  declineInvite(inviteId: string): Promise<{ invite: GroupInvite }> {
+    return request(`/api/invites/${encodeURIComponent(inviteId)}/decline`, { method: 'POST' });
   },
 
   /**

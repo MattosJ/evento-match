@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+/** E-mail normalizado (trim + lowercase) para convites por e-mail. */
+export const inviteEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('E-mail inválido')
+  .max(254, 'E-mail muito longo');
+
 /** Data em texto, no mesmo formato usado em Availability.dateStr. */
 export const dateStrSchema = z
   .string()
@@ -27,6 +35,7 @@ export const createGroupSchema = z
     endDate: dateStrSchema.nullish(),
     slotStartHour: z.number().int().min(0).max(23).default(8),
     slotEndHour: z.number().int().min(1).max(24).default(22),
+    creatorOnlyInvite: z.boolean().default(false),
   })
   .refine((group) => !group.startDate || !group.endDate || group.startDate <= group.endDate, {
     message: 'startDate deve ser anterior ou igual a endDate',
@@ -53,6 +62,23 @@ export const confirmSlotSchema = slotSchema;
 
 export const codeParamSchema = z.object({
   code: groupCodeSchema,
+});
+
+export const groupIdParamSchema = z.object({
+  id: z.string().trim().min(1, 'Grupo inválido'),
+});
+
+export const groupInviteParamsSchema = z.object({
+  id: z.string().trim().min(1, 'Grupo inválido'),
+  inviteId: z.string().trim().min(1, 'Convite inválido'),
+});
+
+export const inviteIdParamSchema = z.object({
+  inviteId: z.string().trim().min(1, 'Convite inválido'),
+});
+
+export const createInviteSchema = z.object({
+  email: inviteEmailSchema,
 });
 
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;

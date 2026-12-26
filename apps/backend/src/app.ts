@@ -4,6 +4,7 @@ import express, { type Express } from 'express';
 import { authRouter } from './auth/auth.routes';
 import { env } from './env';
 import { groupsRouter } from './groups/groups.routes';
+import { invitesRouter } from './invites/invites.routes';
 import { errorHandler } from './middleware/error';
 
 export function createApp(): Express {
@@ -20,6 +21,7 @@ export function createApp(): Express {
 
   app.use('/api/auth', authRouter);
   app.use('/api/groups', groupsRouter);
+  app.use('/api/invites', invitesRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Rota não encontrada' });

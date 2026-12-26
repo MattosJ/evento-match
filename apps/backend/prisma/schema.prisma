@@ -22,6 +22,12 @@ enum GroupStatus {
   CONFIRMED
 }
 
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
 model User {
   id             String         @id @default(cuid())
   googleId       String         @unique
@@ -32,28 +38,31 @@ model User {
   ownedGroups    Group[]        @relation("GroupOwner")
   memberships    GroupMember[]
   availabilities Availability[]
+  sentInvites    GroupInvite[]  @relation("GroupInviteInviter")
 
   @@map("users")
 }
 
 model Group {
-  id             String         @id @default(cuid())
-  code           String         @unique
-  title          String
-  mode           GroupMode      @default(DAY)
-  matchRule      MatchRule      @default(MAJORITY)
-  startDate      DateTime?
-  endDate        DateTime?
-  slotStartHour  Int            @default(8) // início do grid de horários (inclusivo)
-  slotEndHour    Int            @default(22) // fim do grid de horários (exclusivo)
-  status         GroupStatus    @default(OPEN)
+  id                String         @id @default(cuid())
+  code              String         @unique
+  title             String
+  mode              GroupMode      @default(DAY)
+  matchRule         MatchRule      @default(MAJORITY)
+  startDate         DateTime?
+  endDate           DateTime?
+  slotStartHour     Int            @default(8) // início do grid de horários (inclusivo)
+  slotEndHour       Int            @default(22) // fim do grid de horários (exclusivo)
+  status            GroupStatus    @default(OPEN)
+  creatorOnlyInvite Boolean        @default(false)
   // Slot confirmado: "YYYY-MM-DD" (modo DAY) ou "YYYY-MM-DDTHH:mm" (modo DAY_TIME)
-  confirmedSlot  String?
-  ownerId        String
-  owner          User           @relation("GroupOwner", fields: [ownerId], references: [id])
-  createdAt      DateTime       @default(now())
-  members        GroupMember[]
-  availabilities Availability[]
+  confirmedSlot     String?
+  ownerId           String
+  owner             User           @relation("GroupOwner", fields: [ownerId], references: [id])
+  createdAt         DateTime       @default(now())
+  members           GroupMember[]
+  availabilities    Availability[]
+  invites           GroupInvite[]
 
   @@map("groups")
 }
@@ -81,4 +90,20 @@ model Availability {
 
   @@index([groupId, userId])
   @@map("availabilities")
+}
+
+model GroupInvite {
+  id          String       @id @default(cuid())
+  groupId     String
+  email       String
+  status      InviteStatus @default(PENDING)
+  invitedById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  invitedBy   User         @relation("GroupInviteInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, email])
+  @@index([email, status])
+  @@map("group_invites")
 }

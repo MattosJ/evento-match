@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 import { Prisma, type Group, type User } from '@prisma/client';
+import {
+  hasPendingInvite,
+  normalizeEmail,
+  RESTRICTED_GROUP_MESSAGE,
+} from '../invites/invites.service';
 import { HttpError } from '../lib/http-error';
 import { prisma } from '../lib/prisma';
 import type { AuthUser } from '../middleware/require-auth';
@@ -34,6 +39,7 @@ export async function createGroup(owner: AuthUser, input: CreateGroupInput): Pro
     endDate: input.endDate ? parseDateStr(input.endDate) : null,
     slotStartHour: input.slotStartHour,
     slotEndHour: input.slotEndHour,
+    creatorOnlyInvite: input.creatorOnlyInvite,
     ownerId: owner.id,
   };
 
@@ -59,25 +65,55 @@ export async function createGroup(owner: AuthUser, input: CreateGroupInput): Pro
 /* ------------------------------- join -------------------------------- */
 
 export async function joinGroup(
-  userId: string,
+  user: Pick<AuthUser, 'id' | 'email'>,
   code: string,
 ): Promise<{ group: GroupDTO; joined: boolean }> {
   const group = await prisma.group.findUnique({ where: { code }, include: { owner: true } });
   if (!group) throw new HttpError(404, 'Grupo não encontrado');
 
   const existing = await prisma.groupMember.findUnique({
-    where: { groupId_userId: { groupId: group.id, userId } },
+    where: { groupId_userId: { groupId: group.id, userId: user.id } },
     select: { id: true },
   });
   if (existing) {
+    if (group.creatorOnlyInvite) {
+      // Consistência: se havia convite pendente para este e-mail, considera aceito.
+      await prisma.groupInvite.updateMany({
+        where: { groupId: group.id, email: normalizeEmail(user.email), status: 'PENDING' },
+        data: { status: 'ACCEPTED' },
+      });
+    }
     return { group: toGroupDTO(group, group.owner), joined: false };
   }
 
+  let inviteId: string | null = null;
+  if (group.creatorOnlyInvite) {
+    const invite = await prisma.groupInvite.findUnique({
+      where: { groupId_email: { groupId: group.id, email: normalizeEmail(user.email) } },
+      select: { id: true, status: true },
+    });
+    if (!invite || invite.status === 'DECLINED') {
+      throw new HttpError(403, RESTRICTED_GROUP_MESSAGE);
+    }
+    inviteId = invite.id;
+  }
+
   try {
-    await prisma.groupMember.create({ data: { groupId: group.id, userId } });
+    await prisma.$transaction(async (tx) => {
+      await tx.groupMember.create({ data: { groupId: group.id, userId: user.id } });
+      if (inviteId !== null) {
+        await tx.groupInvite.update({ where: { id: inviteId }, data: { status: 'ACCEPTED' } });
+      }
+    });
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     // Entrou em paralelo; tratamos como já-membro (operação idempotente).
+    if (inviteId !== null) {
+      await prisma.groupInvite.updateMany({
+        where: { id: inviteId, status: 'PENDING' },
+        data: { status: 'ACCEPTED' },
+      });
+    }
   }
 
   return { group: toGroupDTO(group, group.owner), joined: true };
@@ -131,22 +167,28 @@ export async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
  * - membro autenticado → visão completa (inalterada);
  * - visitante ou autenticado não-membro → prévia anonimizada, sem dados de participantes.
  */
-export async function getGroupView(code: string, userId?: string): Promise<GroupViewDTO> {
-  if (userId !== undefined) {
+export async function getGroupView(
+  code: string,
+  user?: Pick<AuthUser, 'id' | 'email'>,
+): Promise<GroupViewDTO> {
+  if (user !== undefined) {
     const membership = await prisma.groupMember.findFirst({
-      where: { userId, group: { code } },
+      where: { userId: user.id, group: { code } },
       select: { id: true },
     });
     if (membership) return getGroupDetails(code);
   }
-  return getGroupPreview(code);
+  return getGroupPreview(code, user?.email);
 }
 
 /**
  * Busca apenas o necessário para montar o ranking e devolve somente
  * rank + data/horário: nunca inclui membros, nomes, contagens ou votos.
  */
-export async function getGroupPreview(code: string): Promise<GroupPreviewDTO> {
+export async function getGroupPreview(
+  code: string,
+  userEmail?: string,
+): Promise<GroupPreviewDTO> {
   const group = await prisma.group.findUnique({
     where: { code },
     select: {
@@ -156,6 +198,7 @@ export async function getGroupPreview(code: string): Promise<GroupPreviewDTO> {
       mode: true,
       matchRule: true,
       status: true,
+      creatorOnlyInvite: true,
       members: { select: { userId: true } },
       availabilities: { select: { userId: true, dateStr: true, hourSlot: true } },
     },
@@ -173,6 +216,11 @@ export async function getGroupPreview(code: string): Promise<GroupPreviewDTO> {
     availabilities,
   });
 
+  let canJoin = !group.creatorOnlyInvite;
+  if (!canJoin && userEmail !== undefined) {
+    canJoin = await hasPendingInvite(group.id, userEmail);
+  }
+
   return {
     preview: true,
     group: {
@@ -182,12 +230,14 @@ export async function getGroupPreview(code: string): Promise<GroupPreviewDTO> {
       mode: group.mode,
       matchRule: group.matchRule,
       status: group.status,
+      creatorOnlyInvite: group.creatorOnlyInvite,
     },
     slots: match.slots.map((slot, index) => ({
       rank: index + 1,
       date: slot.dateStr,
       hourSlot: slot.hourSlot,
     })),
+    canJoin,
   };
 }
 
@@ -401,6 +451,7 @@ function toGroupDTO(
     slotStartHour: group.slotStartHour,
     slotEndHour: group.slotEndHour,
     status: group.status,
+    creatorOnlyInvite: group.creatorOnlyInvite,
     confirmedSlot: group.confirmedSlot,
     owner: { id: owner.id, name: owner.name, avatarUrl: owner.avatarUrl },
     createdAt: group.createdAt.toISOString(),

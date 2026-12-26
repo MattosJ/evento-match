@@ -21,6 +21,8 @@ export interface Group {
   slotStartHour: number;
   slotEndHour: number;
   status: GroupStatus;
+  /** Quando true, apenas o criador pode convidar pessoas por e-mail Google. */
+  creatorOnlyInvite: boolean;
   /** "YYYY-MM-DD" ou "YYYY-MM-DDTHH:mm" */
   confirmedSlot: string | null;
   owner: { id: string; name: string; avatarUrl: string | null };
@@ -68,6 +70,7 @@ export interface GroupPreviewMetadata {
   mode: GroupMode;
   matchRule: MatchRule;
   status: GroupStatus;
+  creatorOnlyInvite: boolean;
 }
 
 export interface GroupPreviewSlot {
@@ -83,9 +86,38 @@ export interface GroupPreview {
   preview: true;
   group: GroupPreviewMetadata;
   slots: GroupPreviewSlot[];
+  /** False em grupo restrito quando o visitante não tem convite pendente. */
+  canJoin: boolean;
 }
 
 export type GroupView = GroupDetails | GroupPreview;
+
+export type GroupInviteStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
+
+export interface GroupInvite {
+  id: string;
+  groupId: string;
+  email: string;
+  status: GroupInviteStatus;
+  invitedById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PendingInvite {
+  inviteId: string;
+  groupId: string;
+  groupName: string;
+  groupCode: string;
+  mode: GroupMode;
+  matchRule: MatchRule;
+  ownerName: string;
+}
+
+export interface MyGroupsData {
+  groups: MyGroup[];
+  pendingInvites: PendingInvite[];
+}
 
 export type GroupRole = 'owner' | 'member';
 export type GroupMatchStatus = 'matched' | 'partial' | 'pending';

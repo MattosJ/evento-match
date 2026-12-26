@@ -6,13 +6,15 @@ import { ApiError, api } from '../lib/api';
 import { weekdayShort } from '../lib/calendar';
 import { formatConfirmedSlot, formatDate } from '../lib/format';
 import { copyToClipboard, inviteMessage, resultMessage, whatsappUrl } from '../lib/share';
-import type { GroupMatchStatus, MyGroup } from '../types';
+import type { GroupMatchStatus, MyGroup, PendingInvite } from '../types';
 
 type PageState =
   | { status: 'loading' }
   | { status: 'unauthorized' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; groups: MyGroup[] };
+  | { status: 'ready'; groups: MyGroup[]; pendingInvites: PendingInvite[] };
+
+type InviteAction = { id: string; action: 'accept' | 'decline' };
 
 const MATCH_STATUS_LABEL: Record<GroupMatchStatus, string> = {
   matched: 'Confirmado',
@@ -26,12 +28,14 @@ export function MyGroupsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [inviteAction, setInviteAction] = useState<InviteAction | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ status: 'loading' });
     try {
-      const groups = await api.fetchMyGroups();
-      setState({ status: 'ready', groups });
+      const data = await api.fetchMyGroups();
+      setState({ status: 'ready', groups: data.groups, pendingInvites: data.pendingInvites });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setState({ status: 'unauthorized' });
@@ -61,6 +65,27 @@ export function MyGroupsPage() {
     window.setTimeout(() => {
       setCopiedId((current) => (current === group.id ? null : current));
     }, 2000);
+  }
+
+  async function handleInviteAction(
+    inviteId: string,
+    action: 'accept' | 'decline',
+  ): Promise<void> {
+    setInviteAction({ id: inviteId, action });
+    setInviteError(null);
+    try {
+      if (action === 'accept') {
+        await api.acceptInvite(inviteId);
+      } else {
+        await api.declineInvite(inviteId);
+      }
+      const data = await api.fetchMyGroups();
+      setState({ status: 'ready', groups: data.groups, pendingInvites: data.pendingInvites });
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : 'Erro inesperado');
+    } finally {
+      setInviteAction(null);
+    }
   }
 
   return (
@@ -104,21 +129,41 @@ export function MyGroupsPage() {
         </section>
       )}
 
-      {state.status === 'ready' && state.groups.length === 0 && (
-        <>
-          <section className="card empty-state">
-            <h2>Você ainda não tem grupos</h2>
-            <p className="muted">
-              Crie um novo evento para começar ou entre em um grupo existente usando o código de
-              convite.
-            </p>
-            <button className="button" onClick={() => setModalOpen(true)}>
-              Criar novo evento
-            </button>
-          </section>
-          <JoinGroupCard isLoggedIn />
-        </>
+      {state.status === 'ready' && state.pendingInvites.length > 0 && (
+        <section className="pending-invites-section">
+          <h2 className="section-title">Convites pendentes</h2>
+          {inviteError !== null && <p className="error">{inviteError}</p>}
+          <div className="group-list">
+            {state.pendingInvites.map((invite) => (
+              <PendingInviteCard
+                key={invite.inviteId}
+                invite={invite}
+                busyAction={inviteAction?.id === invite.inviteId ? inviteAction.action : null}
+                onAccept={() => void handleInviteAction(invite.inviteId, 'accept')}
+                onDecline={() => void handleInviteAction(invite.inviteId, 'decline')}
+              />
+            ))}
+          </div>
+        </section>
       )}
+
+      {state.status === 'ready' &&
+        state.groups.length === 0 &&
+        state.pendingInvites.length === 0 && (
+          <>
+            <section className="card empty-state">
+              <h2>Você ainda não tem grupos</h2>
+              <p className="muted">
+                Crie um novo evento para começar ou entre em um grupo existente usando o código de
+                convite.
+              </p>
+              <button className="button" onClick={() => setModalOpen(true)}>
+                Criar novo evento
+              </button>
+            </section>
+            <JoinGroupCard isLoggedIn />
+          </>
+        )}
 
       {state.status === 'ready' && state.groups.length > 0 && (
         <section className="group-list">
@@ -141,6 +186,52 @@ export function MyGroupsPage() {
         />
       )}
     </main>
+  );
+}
+
+interface PendingInviteCardProps {
+  invite: PendingInvite;
+  busyAction: 'accept' | 'decline' | null;
+  onAccept: () => void;
+  onDecline: () => void;
+}
+
+function PendingInviteCard({ invite, busyAction, onAccept, onDecline }: PendingInviteCardProps) {
+  const ruleLabel = invite.matchRule === 'ALL' ? 'exige todos' : 'maioria (> 50%)';
+  const modeLabel = invite.mode === 'DAY' ? 'só dias' : 'dia e horário';
+
+  return (
+    <article className="card pending-invite-card">
+      <span className="notif-dot pending-invite-dot" aria-hidden="true" />
+      <div className="pending-invite-head">
+        <h3>{invite.groupName}</h3>
+        <span className="code-chip">{invite.groupCode}</span>
+      </div>
+      <p className="pending-invite-meta">
+        <span className="muted">Quem convidou:</span> {invite.ownerName}
+      </p>
+      <p className="pending-invite-meta">
+        <span className="muted">Regra do grupo:</span> {ruleLabel} · {modeLabel}
+      </p>
+      <div className="row-actions">
+        <button
+          type="button"
+          className="button small"
+          disabled={busyAction !== null}
+          onClick={onAccept}
+        >
+          {busyAction === 'accept' ? 'Aceitando…' : 'Aceitar'}
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          disabled={busyAction !== null}
+          onClick={onDecline}
+        >
+          {busyAction === 'decline' ? 'Recusando…' : 'Recusar'}
+        </button>
+      </div>
+    </article>
   );
 }
 

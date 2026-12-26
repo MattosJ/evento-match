@@ -18,6 +18,8 @@ export interface GroupDTO {
   slotStartHour: number;
   slotEndHour: number;
   status: 'OPEN' | 'CONFIRMED';
+  /** Quando true, apenas o criador pode convidar pessoas por e-mail Google. */
+  creatorOnlyInvite: boolean;
   /** "YYYY-MM-DD" ou "YYYY-MM-DDTHH:mm" */
   confirmedSlot: string | null;
   owner: UserDTO;
@@ -78,6 +80,7 @@ export interface GroupPreviewMetadataDTO {
   mode: 'DAY' | 'DAY_TIME';
   matchRule: 'ALL' | 'MAJORITY';
   status: 'OPEN' | 'CONFIRMED';
+  creatorOnlyInvite: boolean;
 }
 
 export interface GroupPreviewSlotDTO {
@@ -93,6 +96,42 @@ export interface GroupPreviewDTO {
   preview: true;
   group: GroupPreviewMetadataDTO;
   slots: GroupPreviewSlotDTO[];
+  /**
+   * Indica se o visitante atual pode entrar livremente no grupo.
+   * Em grupos restritos, só é true para quem tem convite pendente para o e-mail da sessão.
+   */
+  canJoin: boolean;
 }
 
 export type GroupViewDTO = GroupDetailsDTO | GroupPreviewDTO;
+
+export type GroupInviteStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
+
+/** Convite por e-mail de um grupo restrito (visão do criador). */
+export interface GroupInviteDTO {
+  id: string;
+  groupId: string;
+  email: string;
+  status: GroupInviteStatus;
+  invitedById: string;
+  /** ISO 8601 */
+  createdAt: string;
+  /** ISO 8601 */
+  updatedAt: string;
+}
+
+/** Convite pendente do usuário autenticado, exibido em Meus Grupos. */
+export interface PendingInviteDTO {
+  inviteId: string;
+  groupId: string;
+  groupName: string;
+  groupCode: string;
+  mode: 'DAY' | 'DAY_TIME';
+  matchRule: 'ALL' | 'MAJORITY';
+  ownerName: string;
+}
+
+export interface MyGroupsResponseDTO {
+  groups: MyGroupDTO[];
+  pendingInvites: PendingInviteDTO[];
+}
