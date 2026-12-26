@@ -11,6 +11,7 @@ import {
   confirmSlot,
   createGroup,
   getGroupDetails,
+  getMyGroups,
   joinGroup,
   replaceAvailability,
 } from './groups.service';
@@ -31,6 +32,12 @@ groupsRouter.post('/join', async (req, res) => {
   const { code } = joinGroupSchema.parse(req.body);
   const result = await joinGroup(req.user.id, code);
   res.json(result);
+});
+
+/** Grupos do usuário autenticado (criados ou ingressados via convite) com métricas. */
+groupsRouter.get('/my', async (req, res) => {
+  const groups = await getMyGroups(req.user.id);
+  res.json({ groups });
 });
 
 /** Detalhes do grupo + membros + disponibilidades + match calculado. */

@@ -60,3 +60,24 @@ export interface GroupDetails {
   availabilities: Availability[];
   match: MatchResult;
 }
+
+export type GroupRole = 'owner' | 'member';
+export type GroupMatchStatus = 'matched' | 'partial' | 'pending';
+
+export interface GroupTopSlot {
+  dateStr: string;
+  hourSlot: string | null;
+  count: number;
+  isMatch: boolean;
+}
+
+/** Resumo retornado por GET /api/groups/my. */
+export interface MyGroup extends Group {
+  inviteCode: string;
+  role: GroupRole;
+  membersCount: number;
+  respondedCount: number;
+  matchStatus: GroupMatchStatus;
+  topSlot: GroupTopSlot | null;
+  updatedAt: string;
+}

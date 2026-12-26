@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { MatchList } from '../components/MatchList';
 import { api } from '../lib/api';
@@ -103,9 +103,14 @@ export function GroupPage() {
             </span>
           </p>
         </div>
-        <a className="link" href="/">
-          ← Início
-        </a>
+        <div className="header-right">
+          <Link className="nav-pill" to="/my-groups">
+            Meus Grupos
+          </Link>
+          <a className="link" href="/">
+            ← Início
+          </a>
+        </div>
       </header>
 
       {confirmed && (

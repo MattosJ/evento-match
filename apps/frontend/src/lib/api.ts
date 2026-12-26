@@ -1,4 +1,4 @@
-import type { Group, GroupDetails, GroupMode, MatchRule, User } from '../types';
+import type { Group, GroupDetails, GroupMode, MatchRule, MyGroup, User } from '../types';
 
 export class ApiError extends Error {
   constructor(
@@ -75,6 +75,12 @@ export const api = {
 
   joinGroup(code: string): Promise<{ group: Group; joined: boolean }> {
     return request('/api/groups/join', { method: 'POST', body: JSON.stringify({ code }) });
+  },
+
+  /** Grupos em que o usuário logado é membro (dono ou convidado) + métricas. */
+  async fetchMyGroups(): Promise<MyGroup[]> {
+    const data = await request<{ groups: MyGroup[] }>('/api/groups/my');
+    return data.groups;
   },
 
   fetchGroup(code: string): Promise<GroupDetails> {

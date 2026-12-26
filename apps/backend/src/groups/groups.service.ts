@@ -3,13 +3,17 @@ import { Prisma, type Group, type User } from '@prisma/client';
 import { HttpError } from '../lib/http-error';
 import { prisma } from '../lib/prisma';
 import type { AuthUser } from '../middleware/require-auth';
-import { computeMatch } from '../match/compute-match';
+import { computeMatch, type MatchSlot } from '../match/compute-match';
 import type { CreateGroupInput, SlotInput } from './groups.schemas';
 import type {
   AvailabilityDTO,
   GroupDTO,
   GroupDetailsDTO,
+  GroupMatchStatus,
   GroupMemberDTO,
+  GroupRole,
+  GroupTopSlotDTO,
+  MyGroupDTO,
 } from './groups.types';
 
 const CODE_LENGTH = 6;
@@ -116,6 +120,80 @@ export async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
       availabilities,
     }),
   };
+}
+
+/* --------------------------- meus grupos --------------------------- */
+
+export async function getMyGroups(userId: string): Promise<MyGroupDTO[]> {
+  const memberships = await prisma.groupMember.findMany({
+    where: { userId },
+    include: {
+      group: {
+        include: {
+          owner: { select: { id: true, name: true, avatarUrl: true } },
+          members: {
+            orderBy: { joinedAt: 'asc' },
+            select: {
+              userId: true,
+              joinedAt: true,
+              user: { select: { name: true } },
+            },
+          },
+          availabilities: { select: { userId: true, dateStr: true, hourSlot: true } },
+        },
+      },
+    },
+  });
+
+  const summaries = memberships.map(({ group }) => {
+    const members = group.members.map((member) => ({
+      id: member.userId,
+      name: member.user.name,
+    }));
+    const memberIds = new Set(members.map((member) => member.id));
+    const availabilities = group.availabilities.filter((availability) =>
+      memberIds.has(availability.userId),
+    );
+
+    const match = computeMatch({
+      mode: group.mode,
+      matchRule: group.matchRule,
+      members,
+      availabilities,
+    });
+
+    const membersCount = members.length;
+    const respondedCount = new Set(availabilities.map((availability) => availability.userId)).size;
+    const confirmed = group.status === 'CONFIRMED';
+    const matched = confirmed || match.slots.some((slot) => slot.isMatch);
+    const matchStatus: GroupMatchStatus = matched
+      ? 'matched'
+      : respondedCount > 0
+        ? 'partial'
+        : 'pending';
+
+    const latestJoin = group.members.reduce(
+      (latest, member) => Math.max(latest, member.joinedAt.getTime()),
+      0,
+    );
+    const updatedAt = new Date(Math.max(group.createdAt.getTime(), latestJoin)).toISOString();
+    const role: GroupRole = group.ownerId === userId ? 'owner' : 'member';
+
+    return {
+      ...toGroupDTO(group, group.owner),
+      inviteCode: group.code,
+      role,
+      membersCount,
+      respondedCount,
+      matchStatus,
+      topSlot: buildTopSlot(group.confirmedSlot, confirmed, match.slots),
+      updatedAt,
+    } satisfies MyGroupDTO;
+  });
+
+  return summaries.sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
 }
 
 /* --------------------------- disponibilidade -------------------------- */
@@ -257,6 +335,40 @@ function toGroupDTO(
     confirmedSlot: group.confirmedSlot,
     owner: { id: owner.id, name: owner.name, avatarUrl: owner.avatarUrl },
     createdAt: group.createdAt.toISOString(),
+  };
+}
+
+function buildTopSlot(
+  confirmedSlot: string | null,
+  confirmed: boolean,
+  slots: MatchSlot[],
+): GroupTopSlotDTO | null {
+  const best = slots[0];
+  if (!confirmed || confirmedSlot === null) {
+    return best ? toTopSlotDTO(best) : null;
+  }
+
+  const [dateStr, hourSlot] = confirmedSlot.split('T');
+  if (!dateStr) return best ? toTopSlotDTO(best) : null;
+
+  const normalizedHour = hourSlot ?? null;
+  const matching = slots.find(
+    (slot) => slot.dateStr === dateStr && slot.hourSlot === normalizedHour,
+  );
+  return {
+    dateStr,
+    hourSlot: normalizedHour,
+    count: matching?.count ?? 0,
+    isMatch: true,
+  };
+}
+
+function toTopSlotDTO(slot: MatchSlot): GroupTopSlotDTO {
+  return {
+    dateStr: slot.dateStr,
+    hourSlot: slot.hourSlot,
+    count: slot.count,
+    isMatch: slot.isMatch,
   };
 }
 

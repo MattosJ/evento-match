@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/CreateGroupModal';
+import { JoinGroupCard } from '../components/JoinGroupCard';
 import { api } from '../lib/api';
 import type { User } from '../types';
 
@@ -42,7 +43,14 @@ export function HomePage() {
     <main className="container">
       <header className="page-header">
         <h1>Eventos Match</h1>
-        {isLoggedIn && <LoggedUser user={auth.user} />}
+        {isLoggedIn && (
+          <div className="header-right">
+            <Link className="nav-pill" to="/my-groups">
+              Meus Grupos
+            </Link>
+            <LoggedUser user={auth.user} />
+          </div>
+        )}
       </header>
 
       {!isLoggedIn && (
@@ -78,61 +86,6 @@ function LoggedUser({ user }: { user: User }) {
         Sair
       </button>
     </div>
-  );
-}
-
-function JoinGroupCard({ isLoggedIn }: { isLoggedIn: boolean }) {
-  const navigate = useNavigate();
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    const clean = code.trim().toUpperCase();
-    if (clean.length === 0) return;
-
-    // Sem sessão: guarda o código e pede login; o callback volta para cá.
-    if (!isLoggedIn) {
-      sessionStorage.setItem('pending_group_code', clean);
-      window.location.href = '/api/auth/google';
-      return;
-    }
-
-    setBusy(true);
-    setError(null);
-    try {
-      const { group } = await api.joinGroup(clean);
-      navigate(`/g/${group.code}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro inesperado');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="card">
-      <h2>Entrar em um grupo</h2>
-      <form className="form" onSubmit={handleSubmit}>
-        <div className="row join-row">
-          <label className="grow">
-            Código do grupo
-            <input
-              value={code}
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
-              placeholder="Ex.: K7QP2M"
-              maxLength={12}
-              required
-            />
-          </label>
-          <button className="button" disabled={busy || code.trim().length === 0}>
-            Entrar
-          </button>
-        </div>
-        {error !== null && <p className="error">{error}</p>}
-      </form>
-    </section>
   );
 }
 

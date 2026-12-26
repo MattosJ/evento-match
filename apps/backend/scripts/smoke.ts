@@ -85,13 +85,58 @@ const created = await call(ownerCookie, 'POST', '/api/groups', {
 });
 check('POST /api/groups → 201', created.status === 201, created.json);
 const code: string = created.json?.group?.code ?? '';
+const groupId: string = created.json?.group?.id ?? '';
 check('grupo criado com code de 6 chars', code.length === 6, code);
+
+const myGroupsPath = '/api/groups/my';
+const findSummary = (response: { json: any }): any =>
+  (response.json?.groups ?? []).find((item: any) => item.id === groupId);
+
+check(
+  'GET /api/groups/my sem sessão → 401',
+  (await call(null, 'GET', myGroupsPath)).status === 401,
+);
+
+const myOwnerPending = await call(ownerCookie, 'GET', myGroupsPath);
+const ownerPendingSummary = findSummary(myOwnerPending);
+check(
+  'GET /api/groups/my (owner) → grupo pendente com 1 membro e role owner',
+  myOwnerPending.status === 200 &&
+    ownerPendingSummary?.role === 'owner' &&
+    ownerPendingSummary?.inviteCode === code &&
+    ownerPendingSummary?.title === 'Churrasco de teste' &&
+    ownerPendingSummary?.membersCount === 1 &&
+    ownerPendingSummary?.respondedCount === 0 &&
+    ownerPendingSummary?.matchStatus === 'pending' &&
+    ownerPendingSummary?.topSlot === null &&
+    typeof ownerPendingSummary?.updatedAt === 'string',
+  ownerPendingSummary,
+);
+
+const myGuestBeforeJoin = await call(guestCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my não lista grupos de outro usuário',
+  myGuestBeforeJoin.status === 200 && findSummary(myGuestBeforeJoin) === undefined,
+  myGuestBeforeJoin.json,
+);
 
 const joined = await call(guestCookie, 'POST', '/api/groups/join', { code: code.toLowerCase() });
 check(
   'POST /api/groups/join (code minúsculo) → 200 e joined=true',
   joined.status === 200 && joined.json?.joined === true,
   joined.json,
+);
+
+const myGuestAfterJoin = await call(guestCookie, 'GET', myGroupsPath);
+const guestAfterJoinSummary = findSummary(myGuestAfterJoin);
+check(
+  'GET /api/groups/my (membro via convite) → role member e 2 membros',
+  myGuestAfterJoin.status === 200 &&
+    guestAfterJoinSummary?.role === 'member' &&
+    guestAfterJoinSummary?.membersCount === 2 &&
+    guestAfterJoinSummary?.respondedCount === 0 &&
+    guestAfterJoinSummary?.matchStatus === 'pending',
+  guestAfterJoinSummary,
 );
 
 const detailsPath = `/api/groups/${code}`;
@@ -105,6 +150,20 @@ const putOwner = await call(ownerCookie, 'PUT', `${detailsPath}/availability`, {
 });
 check('PUT availability (owner) → 200', putOwner.status === 200, putOwner.json);
 
+const myOwnerPartial = await call(ownerCookie, 'GET', myGroupsPath);
+const ownerPartialSummary = findSummary(myOwnerPartial);
+check(
+  'GET /api/groups/my após 1/2 responder → partial e topSlot 25/12 19:00',
+  ownerPartialSummary?.membersCount === 2 &&
+    ownerPartialSummary?.respondedCount === 1 &&
+    ownerPartialSummary?.matchStatus === 'partial' &&
+    ownerPartialSummary?.topSlot?.dateStr === '2026-12-25' &&
+    ownerPartialSummary?.topSlot?.hourSlot === '19:00' &&
+    ownerPartialSummary?.topSlot?.count === 1 &&
+    ownerPartialSummary?.topSlot?.isMatch === false,
+  ownerPartialSummary,
+);
+
 const putInvalid = await call(ownerCookie, 'PUT', `${detailsPath}/availability`, {
   slots: [{ dateStr: '2026-12-25', hourSlot: '23:30' }],
 });
@@ -117,6 +176,19 @@ await call(guestCookie, 'PUT', `${detailsPath}/availability`, {
     { dateStr: '2026-12-27', hourSlot: '19:00' },
   ],
 });
+
+const myGuestMatched = await call(guestCookie, 'GET', myGroupsPath);
+const guestMatchedSummary = findSummary(myGuestMatched);
+check(
+  'GET /api/groups/my após 2/2 responderem → matched e topSlot com 2/2',
+  guestMatchedSummary?.respondedCount === 2 &&
+    guestMatchedSummary?.matchStatus === 'matched' &&
+    guestMatchedSummary?.topSlot?.dateStr === '2026-12-25' &&
+    guestMatchedSummary?.topSlot?.hourSlot === '19:00' &&
+    guestMatchedSummary?.topSlot?.count === 2 &&
+    guestMatchedSummary?.topSlot?.isMatch === true,
+  guestMatchedSummary,
+);
 
 const details = await call(ownerCookie, 'GET', detailsPath);
 const match = details.json?.match;
@@ -153,6 +225,19 @@ check(
     confirmed.json?.group?.status === 'CONFIRMED' &&
     confirmed.json?.group?.confirmedSlot === '2026-12-25T19:00',
   confirmed.json,
+);
+
+const myOwnerConfirmed = await call(ownerCookie, 'GET', myGroupsPath);
+const ownerConfirmedSummary = findSummary(myOwnerConfirmed);
+check(
+  'GET /api/groups/my após confirmação → matched com topSlot confirmado',
+  ownerConfirmedSummary?.status === 'CONFIRMED' &&
+    ownerConfirmedSummary?.matchStatus === 'matched' &&
+    ownerConfirmedSummary?.respondedCount === 2 &&
+    ownerConfirmedSummary?.topSlot?.dateStr === '2026-12-25' &&
+    ownerConfirmedSummary?.topSlot?.hourSlot === '19:00' &&
+    ownerConfirmedSummary?.topSlot?.isMatch === true,
+  ownerConfirmedSummary,
 );
 
 // Limpeza dos dados de teste (cascade remove membros e disponibilidades).

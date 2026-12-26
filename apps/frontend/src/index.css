@@ -8,6 +8,8 @@
   --accent-soft: rgba(108, 140, 255, 0.14);
   --ok: #34c98e;
   --ok-soft: rgba(52, 201, 142, 0.08);
+  --warn: #f5b84d;
+  --warn-soft: rgba(245, 184, 77, 0.08);
   --danger: #ff6c6c;
   --wa: #25d366;
 }
@@ -79,6 +81,28 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.nav-pill {
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.nav-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .card {
@@ -301,6 +325,18 @@ a.button {
 .badge-ok {
   color: var(--ok);
   border-color: var(--ok);
+}
+
+.badge-partial {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.badge-owner {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .code-chip {
@@ -643,4 +679,69 @@ a.button {
 
 .match-item.is-match .match-bar span {
   background: var(--ok);
+}
+
+/* ---------- meus grupos ---------- */
+
+.state-block {
+  text-align: center;
+  padding: 32px 12px;
+  color: var(--muted);
+}
+
+.empty-state h2 {
+  margin-bottom: 8px;
+}
+
+.empty-state p {
+  margin: 0 0 12px;
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-card-head {
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.group-card-head h2 {
+  margin: 0 0 6px;
+}
+
+.group-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.group-card .progress-block {
+  margin-bottom: 10px;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.group-card-slot {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+
+.group-card.is-matched .match-bar span {
+  background: var(--ok);
+}
+
+.group-card.is-partial .match-bar span {
+  background: var(--warn);
+}
+
+.group-card.is-pending .match-bar span {
+  background: var(--muted);
 }

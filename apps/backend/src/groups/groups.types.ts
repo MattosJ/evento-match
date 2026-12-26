@@ -45,3 +45,27 @@ export interface GroupDetailsDTO {
   availabilities: AvailabilityDTO[];
   match: MatchResult;
 }
+
+export type GroupRole = 'owner' | 'member';
+export type GroupMatchStatus = 'matched' | 'partial' | 'pending';
+
+export interface GroupTopSlotDTO {
+  dateStr: string;
+  hourSlot: string | null;
+  count: number;
+  isMatch: boolean;
+}
+
+/** Resumo de um grupo em que o usuário autenticado é membro. */
+export interface MyGroupDTO extends GroupDTO {
+  /** Mesmo valor de `code` (código de convite). */
+  inviteCode: string;
+  role: GroupRole;
+  membersCount: number;
+  respondedCount: number;
+  matchStatus: GroupMatchStatus;
+  /** Melhor slot atual (ou o slot confirmado, quando o grupo está CONFIRMED). */
+  topSlot: GroupTopSlotDTO | null;
+  /** ISO 8601 */
+  updatedAt: string;
+}
