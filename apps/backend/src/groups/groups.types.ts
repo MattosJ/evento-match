@@ -69,3 +69,30 @@ export interface MyGroupDTO extends GroupDTO {
   /** ISO 8601 */
   updatedAt: string;
 }
+
+/** Metadados públicos do grupo (sem dono, membros ou contagens). */
+export interface GroupPreviewMetadataDTO {
+  id: string;
+  name: string;
+  code: string;
+  mode: 'DAY' | 'DAY_TIME';
+  matchRule: 'ALL' | 'MAJORITY';
+  status: 'OPEN' | 'CONFIRMED';
+}
+
+export interface GroupPreviewSlotDTO {
+  rank: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm no modo DAY_TIME; null no modo DAY */
+  hourSlot: string | null;
+}
+
+/** Visão anonimizada para quem ainda não é membro do grupo. */
+export interface GroupPreviewDTO {
+  preview: true;
+  group: GroupPreviewMetadataDTO;
+  slots: GroupPreviewSlotDTO[];
+}
+
+export type GroupViewDTO = GroupDetailsDTO | GroupPreviewDTO;

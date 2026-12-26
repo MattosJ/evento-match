@@ -745,3 +745,17 @@ a.button {
 .group-card.is-pending .match-bar span {
   background: var(--muted);
 }
+
+/* ---------- prévia anonimizada (não-membros) ---------- */
+
+.join-hint {
+  margin: 10px 0 0;
+}
+
+.join-error {
+  margin: 12px 0 0;
+}
+
+.preview-match-item {
+  align-items: center;
+}

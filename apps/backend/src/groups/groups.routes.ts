@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/require-auth';
+import { requireAuth, resolveOptionalUser } from '../middleware/require-auth';
 import {
   codeParamSchema,
   confirmSlotSchema,
@@ -10,7 +10,7 @@ import {
 import {
   confirmSlot,
   createGroup,
-  getGroupDetails,
+  getGroupView,
   getMyGroups,
   joinGroup,
   replaceAvailability,
@@ -18,37 +18,40 @@ import {
 
 export const groupsRouter = Router();
 
-groupsRouter.use(requireAuth);
-
 /** Cria um grupo: gera code único e adiciona o criador como membro. */
-groupsRouter.post('/', async (req, res) => {
+groupsRouter.post('/', requireAuth, async (req, res) => {
   const input = createGroupSchema.parse(req.body);
   const group = await createGroup(req.user, input);
   res.status(201).json({ group });
 });
 
 /** Entra em um grupo pelo código (idempotente). */
-groupsRouter.post('/join', async (req, res) => {
+groupsRouter.post('/join', requireAuth, async (req, res) => {
   const { code } = joinGroupSchema.parse(req.body);
   const result = await joinGroup(req.user.id, code);
   res.json(result);
 });
 
 /** Grupos do usuário autenticado (criados ou ingressados via convite) com métricas. */
-groupsRouter.get('/my', async (req, res) => {
+groupsRouter.get('/my', requireAuth, async (req, res) => {
   const groups = await getMyGroups(req.user.id);
   res.json({ groups });
 });
 
-/** Detalhes do grupo + membros + disponibilidades + match calculado. */
+/**
+ * Visão do grupo por code (link de convite):
+ * - sem sessão ou não-membro → prévia anonimizada (sem membros, nomes ou votos);
+ * - membro autenticado → detalhes completos + membros + disponibilidades + match.
+ */
 groupsRouter.get('/:code', async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
-  const details = await getGroupDetails(code);
-  res.json(details);
+  const user = await resolveOptionalUser(req);
+  const view = await getGroupView(code, user?.id);
+  res.json(view);
 });
 
 /** Substitui por completo as disponibilidades do usuário logado no grupo. */
-groupsRouter.put('/:code/availability', async (req, res) => {
+groupsRouter.put('/:code/availability', requireAuth, async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
   const { slots } = replaceAvailabilitySchema.parse(req.body);
   const details = await replaceAvailability(req.user.id, code, slots);
@@ -56,7 +59,7 @@ groupsRouter.put('/:code/availability', async (req, res) => {
 });
 
 /** Só o dono confirma o slot final; muda o status para CONFIRMED. */
-groupsRouter.post('/:code/confirm', async (req, res) => {
+groupsRouter.post('/:code/confirm', requireAuth, async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
   const slot = confirmSlotSchema.parse(req.body);
   const group = await confirmSlot(req.user.id, code, slot);

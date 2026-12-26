@@ -15,22 +15,38 @@ export function HomePage() {
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
-    api
-      .fetchMe()
-      .then((user) => {
+    let cancelled = false;
+
+    async function init(): Promise<void> {
+      try {
+        const user = await api.fetchMe();
+        if (cancelled) return;
         if (user === null) {
           setAuth({ status: 'anonymous' });
           return;
         }
         setAuth({ status: 'logged', user });
-        // Volta para o grupo cujo código o usuário digitou antes do login.
+        // Volta para o grupo cujo código o usuário digitou/abriu antes do login,
+        // entrando nele automaticamente (operação idempotente).
         const pending = sessionStorage.getItem('pending_group_code');
         if (pending !== null) {
           sessionStorage.removeItem('pending_group_code');
-          navigate(`/g/${pending}`);
+          try {
+            await api.joinGroup(pending);
+          } catch {
+            // Código inválido/grupo inexistente: a página do grupo exibe o erro/prévia.
+          }
+          if (!cancelled) navigate(`/g/${pending}`);
         }
-      })
-      .catch(() => setAuth({ status: 'anonymous' }));
+      } catch {
+        if (!cancelled) setAuth({ status: 'anonymous' });
+      }
+    }
+
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, [navigate]);
 
   if (auth.status === 'loading') {

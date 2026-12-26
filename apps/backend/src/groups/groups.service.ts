@@ -11,8 +11,10 @@ import type {
   GroupDetailsDTO,
   GroupMatchStatus,
   GroupMemberDTO,
+  GroupPreviewDTO,
   GroupRole,
   GroupTopSlotDTO,
+  GroupViewDTO,
   MyGroupDTO,
 } from './groups.types';
 
@@ -119,6 +121,73 @@ export async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
       members: members.map((member) => ({ id: member.userId, name: member.name })),
       availabilities,
     }),
+  };
+}
+
+/* ---------------------- prévia para não-membros ---------------------- */
+
+/**
+ * Visão do grupo conforme o usuário da sessão:
+ * - membro autenticado → visão completa (inalterada);
+ * - visitante ou autenticado não-membro → prévia anonimizada, sem dados de participantes.
+ */
+export async function getGroupView(code: string, userId?: string): Promise<GroupViewDTO> {
+  if (userId !== undefined) {
+    const membership = await prisma.groupMember.findFirst({
+      where: { userId, group: { code } },
+      select: { id: true },
+    });
+    if (membership) return getGroupDetails(code);
+  }
+  return getGroupPreview(code);
+}
+
+/**
+ * Busca apenas o necessário para montar o ranking e devolve somente
+ * rank + data/horário: nunca inclui membros, nomes, contagens ou votos.
+ */
+export async function getGroupPreview(code: string): Promise<GroupPreviewDTO> {
+  const group = await prisma.group.findUnique({
+    where: { code },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      mode: true,
+      matchRule: true,
+      status: true,
+      members: { select: { userId: true } },
+      availabilities: { select: { userId: true, dateStr: true, hourSlot: true } },
+    },
+  });
+  if (!group) throw new HttpError(404, 'Grupo não encontrado');
+
+  const memberIds = new Set(group.members.map((member) => member.userId));
+  const availabilities = group.availabilities.filter((availability) =>
+    memberIds.has(availability.userId),
+  );
+  const match = computeMatch({
+    mode: group.mode,
+    matchRule: group.matchRule,
+    members: group.members.map((member) => ({ id: member.userId, name: '' })),
+    availabilities,
+  });
+
+  return {
+    preview: true,
+    group: {
+      id: group.id,
+      name: group.title,
+      code: group.code,
+      mode: group.mode,
+      matchRule: group.matchRule,
+      status: group.status,
+    },
+    slots: match.slots.map((slot, index) => ({
+      rank: index + 1,
+      date: slot.dateStr,
+      hourSlot: slot.hourSlot,
+    })),
   };
 }
 

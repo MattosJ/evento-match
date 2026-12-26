@@ -1,4 +1,4 @@
-import type { Group, GroupDetails, GroupMode, MatchRule, MyGroup, User } from '../types';
+import type { Group, GroupDetails, GroupMode, GroupView, MatchRule, MyGroup, User } from '../types';
 
 export class ApiError extends Error {
   constructor(
@@ -83,7 +83,11 @@ export const api = {
     return data.groups;
   },
 
-  fetchGroup(code: string): Promise<GroupDetails> {
+  /**
+   * Visão do grupo: detalhes completos para membros autenticados ou
+   * prévia anonimizada (sem membros/contagens) para visitantes e não-membros.
+   */
+  fetchGroup(code: string): Promise<GroupView> {
     return request(`/api/groups/${encodeURIComponent(code)}`);
   },
 

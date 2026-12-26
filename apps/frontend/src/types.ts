@@ -61,6 +61,32 @@ export interface GroupDetails {
   match: MatchResult;
 }
 
+export interface GroupPreviewMetadata {
+  id: string;
+  name: string;
+  code: string;
+  mode: GroupMode;
+  matchRule: MatchRule;
+  status: GroupStatus;
+}
+
+export interface GroupPreviewSlot {
+  rank: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm no modo DAY_TIME; null no modo DAY */
+  hourSlot: string | null;
+}
+
+/** Prévia anonimizada retornada para quem ainda não é membro do grupo. */
+export interface GroupPreview {
+  preview: true;
+  group: GroupPreviewMetadata;
+  slots: GroupPreviewSlot[];
+}
+
+export type GroupView = GroupDetails | GroupPreview;
+
 export type GroupRole = 'owner' | 'member';
 export type GroupMatchStatus = 'matched' | 'partial' | 'pending';
 

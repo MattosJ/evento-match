@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { MatchList } from '../components/MatchList';
 import { api } from '../lib/api';
-import { formatConfirmedSlot } from '../lib/format';
+import { weekdayShort } from '../lib/calendar';
+import { formatConfirmedSlot, formatDate } from '../lib/format';
 import {
   copyToClipboard,
   groupLink,
@@ -11,24 +12,35 @@ import {
   resultMessage,
   whatsappUrl,
 } from '../lib/share';
-import type { GroupDetails, MatchSlot } from '../types';
+import type {
+  GroupDetails,
+  GroupMode,
+  GroupPreview,
+  GroupView,
+  MatchRule,
+  MatchSlot,
+} from '../types';
+
+type Me = { id: string; name: string };
 
 export function GroupPage() {
   const { code = '' } = useParams();
-  const [details, setDetails] = useState<GroupDetails | null>(null);
-  const [me, setMe] = useState<{ id: string; name: string } | null>(null);
+  const [view, setView] = useState<GroupView | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [groupDetails, user] = await Promise.all([api.fetchGroup(code), api.fetchMe()]);
-      setDetails(groupDetails);
+      const [groupView, user] = await Promise.all([api.fetchGroup(code), api.fetchMe()]);
+      setView(groupView);
       setMe(user);
       setError(null);
     } catch (err) {
-      setDetails(null);
+      setView(null);
       setError(err instanceof Error ? err.message : 'Erro inesperado');
     }
   }, [code]);
@@ -36,6 +48,26 @@ export function GroupPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function handleJoin(): Promise<void> {
+    // Sem sessão: guarda o código e volta para este grupo após o login Google.
+    if (me === null) {
+      sessionStorage.setItem('pending_group_code', code);
+      window.location.href = '/api/auth/google';
+      return;
+    }
+
+    setJoining(true);
+    setJoinError(null);
+    try {
+      await api.joinGroup(code);
+      await load();
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Erro inesperado');
+    } finally {
+      setJoining(false);
+    }
+  }
 
   if (error !== null) {
     return (
@@ -48,9 +80,23 @@ export function GroupPage() {
     );
   }
 
-  if (details === null) {
+  if (view === null) {
     return <p className="muted center">Carregando…</p>;
   }
+
+  if ('preview' in view) {
+    return (
+      <GroupPreviewView
+        preview={view}
+        loggedIn={me !== null}
+        joining={joining}
+        joinError={joinError}
+        onJoin={() => void handleJoin()}
+      />
+    );
+  }
+
+  const details: GroupDetails = view;
 
   if (me === null) {
     return (
@@ -91,27 +137,14 @@ export function GroupPage() {
 
   return (
     <main className="container">
-      <header className="page-header">
-        <div>
-          <h1>{group.title}</h1>
-          <p className="muted group-meta">
-            <span className="code-chip">{group.code}</span> ·{' '}
-            {group.mode === 'DAY' ? 'só dias' : 'dia e horário'} ·{' '}
-            {group.matchRule === 'ALL' ? 'exige todos' : 'maioria > 50%'} ·{' '}
-            <span className={confirmed ? 'badge badge-ok' : 'badge'}>
-              {confirmed ? 'Confirmado' : 'Aberto'}
-            </span>
-          </p>
-        </div>
-        <div className="header-right">
-          <Link className="nav-pill" to="/my-groups">
-            Meus Grupos
-          </Link>
-          <a className="link" href="/">
-            ← Início
-          </a>
-        </div>
-      </header>
+      <GroupHeader
+        title={group.title}
+        code={group.code}
+        mode={group.mode}
+        matchRule={group.matchRule}
+        confirmed={confirmed}
+        showMyGroups
+      />
 
       {confirmed && (
         <section className="card confirmed-card">
@@ -170,7 +203,11 @@ export function GroupPage() {
       )}
 
       {isMember && !confirmed && (
-        <AvailabilityEditor details={details} meId={me.id} onSaved={setDetails} />
+        <AvailabilityEditor
+          details={details}
+          meId={me.id}
+          onSaved={(updated) => setView(updated)}
+        />
       )}
 
       <section className="card">
@@ -206,6 +243,130 @@ export function GroupPage() {
         onConfirm={handleConfirm}
         confirmingKey={confirmingKey}
       />
+    </main>
+  );
+}
+
+interface GroupHeaderProps {
+  title: string;
+  code: string;
+  mode: GroupMode;
+  matchRule: MatchRule;
+  confirmed: boolean;
+  showMyGroups: boolean;
+}
+
+function GroupHeader({
+  title,
+  code,
+  mode,
+  matchRule,
+  confirmed,
+  showMyGroups,
+}: GroupHeaderProps) {
+  return (
+    <header className="page-header">
+      <div>
+        <h1>{title}</h1>
+        <p className="muted group-meta">
+          <span className="code-chip">{code}</span> ·{' '}
+          {mode === 'DAY' ? 'só dias' : 'dia e horário'} ·{' '}
+          {matchRule === 'ALL' ? 'exige todos' : 'maioria > 50%'} ·{' '}
+          <span className={confirmed ? 'badge badge-ok' : 'badge'}>
+            {confirmed ? 'Confirmado' : 'Aberto'}
+          </span>
+        </p>
+      </div>
+      <div className="header-right">
+        {showMyGroups && (
+          <Link className="nav-pill" to="/my-groups">
+            Meus Grupos
+          </Link>
+        )}
+        <a className="link" href="/">
+          ← Início
+        </a>
+      </div>
+    </header>
+  );
+}
+
+interface GroupPreviewViewProps {
+  preview: GroupPreview;
+  loggedIn: boolean;
+  joining: boolean;
+  joinError: string | null;
+  onJoin: () => void;
+}
+
+function GroupPreviewView({
+  preview,
+  loggedIn,
+  joining,
+  joinError,
+  onJoin,
+}: GroupPreviewViewProps) {
+  const { group, slots } = preview;
+
+  return (
+    <main className="container">
+      <GroupHeader
+        title={group.name}
+        code={group.code}
+        mode={group.mode}
+        matchRule={group.matchRule}
+        confirmed={group.status === 'CONFIRMED'}
+        showMyGroups={loggedIn}
+      />
+
+      <section className="card">
+        <h2>Você foi convidado para este grupo</h2>
+        <p className="muted small-hint">
+          Entre no grupo para ver os membros, marcar sua disponibilidade e participar da escolha da
+          melhor data.
+        </p>
+        <div className="row-actions">
+          <button type="button" className="button" disabled={joining} onClick={onJoin}>
+            {joining ? 'Entrando…' : 'Entrar no grupo'}
+          </button>
+        </div>
+        {!loggedIn && (
+          <p className="muted small-hint join-hint">
+            Você entrará com sua conta do Google.
+          </p>
+        )}
+        {joinError !== null && <p className="error join-error">{joinError}</p>}
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2>Ranking de horários</h2>
+        </div>
+        {slots.length === 0 ? (
+          <p className="muted">
+            Nenhuma data sugerida ainda. Entre no grupo para marcar sua disponibilidade.
+          </p>
+        ) : (
+          <ol className="match-list">
+            {slots.map((slot) => (
+              <li
+                key={`${slot.date}T${slot.hourSlot ?? ''}`}
+                className="match-item preview-match-item"
+              >
+                <span className="match-rank">#{slot.rank}</span>
+                <div className="match-main">
+                  <div className="match-when">
+                    <strong>
+                      {weekdayShort(slot.date)}, {formatDate(slot.date)}
+                      {slot.hourSlot !== null ? ` · ${slot.hourSlot}` : ''}
+                    </strong>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
     </main>
   );
 }
