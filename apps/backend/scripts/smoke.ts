@@ -1274,7 +1274,7 @@ check(
 
 const assigned = await call(guestCookie, 'PATCH', `${itemsPath}/${suggestionId}/assign`);
 check(
-  'PATCH .../assign em item aprovado → 200 e responsável definido (“Eu levo”)',
+  'PATCH .../assign em item aprovado → 200 e responsável definido (“Responsabilizar-se”)',
   assigned.status === 200 &&
     assigned.json?.item?.assignedToId === guest.id &&
     assigned.json?.item?.assignedTo?.id === guest.id &&
@@ -1575,6 +1575,64 @@ check(
     geloApproved.json?.item?.validVotesCount === 2 &&
     geloApproved.json?.item?.effectiveStatus === 'APPROVED',
   geloApproved.json,
+);
+
+/* ---------------- reabrir votação (ação exclusiva do criador) ---------------- */
+
+const reopenByMember = await call(guestCookie, 'PATCH', `${itemsPath}/${suggestionId}/reopen-vote`);
+check(
+  'PATCH .../reopen-vote por membro comum → 403',
+  reopenByMember.status === 403,
+  reopenByMember.json,
+);
+
+const reopenPrelist = await call(ownerCookie, 'PATCH', `${itemsPath}/${prelistId}/reopen-vote`);
+check(
+  'PATCH .../reopen-vote em item da pré-lista → 400',
+  reopenPrelist.status === 400,
+  reopenPrelist.json,
+);
+
+const reopenSuggestion = await call(ownerCookie, 'PATCH', `${itemsPath}/${suggestionId}/reopen-vote`);
+check(
+  'PATCH .../reopen-vote pelo criador em item aprovado → 200, PENDING, sem votos e sem responsável',
+  reopenSuggestion.status === 200 &&
+    reopenSuggestion.json?.item?.creatorStatus === 'PENDING' &&
+    reopenSuggestion.json?.item?.effectiveStatus === 'PENDING' &&
+    reopenSuggestion.json?.item?.validVotesCount === 0 &&
+    reopenSuggestion.json?.item?.hasUserVoted === false &&
+    reopenSuggestion.json?.item?.assignedToId === null &&
+    reopenSuggestion.json?.item?.assignedTo === null,
+  reopenSuggestion.json,
+);
+
+const suggestionVotesAfterReopen = await prisma.eventItemVote.count({
+  where: { itemId: suggestionId },
+});
+const suggestionRowAfterReopen = await prisma.eventItem.findUnique({
+  where: { id: suggestionId },
+  select: { creatorStatus: true, assignedToId: true },
+});
+check(
+  'Reabertura limpa votos, responsável e decisão no banco (sem alterar schema)',
+  suggestionVotesAfterReopen === 0 &&
+    suggestionRowAfterReopen?.creatorStatus === 'PENDING' &&
+    suggestionRowAfterReopen?.assignedToId === null,
+  { suggestionVotesAfterReopen, suggestionRowAfterReopen },
+);
+
+const reopenPending = await call(ownerCookie, 'PATCH', `${itemsPath}/${suggestionId}/reopen-vote`);
+check(
+  'PATCH .../reopen-vote em item já em votação → 409',
+  reopenPending.status === 409,
+  reopenPending.json,
+);
+
+const reopenMissing = await call(ownerCookie, 'PATCH', `${itemsPath}/item-inexistente/reopen-vote`);
+check(
+  'PATCH .../reopen-vote de item inexistente → 404',
+  reopenMissing.status === 404,
+  reopenMissing.json,
 );
 
 const deleteApprovedByAuthor = await call(guestCookie, 'DELETE', `${itemsPath}/${geloId}`);

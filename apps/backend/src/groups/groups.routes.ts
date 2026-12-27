@@ -15,6 +15,7 @@ import {
   decideEventItem,
   deleteEventItem,
   listEventItems,
+  reopenItemVote,
   toggleItemAssignment,
   toggleItemVote,
 } from '../items/items.service';
@@ -122,10 +123,17 @@ groupsRouter.patch('/:groupId/items/:itemId/decision', requireAuth, async (req, 
   res.json({ item });
 });
 
-/** Assume ("Eu levo") ou libera um item aprovado. */
+/** Assume ("Responsabilizar-se") ou libera um item aprovado. */
 groupsRouter.patch('/:groupId/items/:itemId/assign', requireAuth, async (req, res) => {
   const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
   const item = await toggleItemAssignment(groupId, req.user.id, itemId);
+  res.json({ item });
+});
+
+/** Coloca um item da lista oficial de volta para votação (somente o criador). */
+groupsRouter.patch('/:groupId/items/:itemId/reopen-vote', requireAuth, async (req, res) => {
+  const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
+  const item = await reopenItemVote(groupId, req.user.id, itemId);
   res.json({ item });
 });
 

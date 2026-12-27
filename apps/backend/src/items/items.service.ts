@@ -193,6 +193,46 @@ export async function toggleItemAssignment(
   return getItemDTO(item.id, ctx);
 }
 
+/* ----------------------------- reabrir votação ----------------------------- */
+
+/**
+ * Coloca um item da lista oficial de volta na fila de votação (somente o criador
+ * do grupo). Zera a decisão anterior do criador, remove o responsável atribuído e
+ * limpa os votos para que os membros votem novamente do zero.
+ */
+export async function reopenItemVote(
+  groupId: string,
+  userId: string,
+  itemId: string,
+): Promise<EventItemDTO> {
+  const ctx = await loadGroupContext(groupId, userId);
+  if (ctx.ownerId !== userId) {
+    throw new HttpError(403, 'Apenas o criador do grupo pode reabrir a votação de um item');
+  }
+
+  const item = await prisma.eventItem.findFirst({
+    where: { id: itemId, groupId: ctx.groupId },
+    select: { id: true, isCreatorPrelist: true, creatorStatus: true },
+  });
+  if (!item) throw new HttpError(404, 'Item não encontrado');
+  if (item.isCreatorPrelist) {
+    throw new HttpError(400, 'Itens da pré-lista não podem voltar para votação');
+  }
+  if (item.creatorStatus === 'PENDING') {
+    throw new HttpError(409, 'Este item já está em votação');
+  }
+
+  await prisma.$transaction([
+    prisma.eventItem.update({
+      where: { id: item.id },
+      data: { creatorStatus: 'PENDING', assignedToId: null },
+    }),
+    prisma.eventItemVote.deleteMany({ where: { itemId: item.id } }),
+  ]);
+
+  return getItemDTO(item.id, ctx);
+}
+
 /* ------------------------------- remoção ------------------------------- */
 
 export async function deleteEventItem(

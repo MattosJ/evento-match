@@ -176,8 +176,8 @@ export function GroupItemsCard({
                         }
                       >
                         {item.assignedTo.id === meId
-                          ? 'Você leva'
-                          : `${item.assignedTo.name} leva`}
+                          ? 'Você se responsabilizou'
+                          : `Responsável: ${item.assignedTo.name}`}
                       </span>
                       {item.assignedTo.id === meId && (
                         <button
@@ -190,7 +190,7 @@ export function GroupItemsCard({
                             )
                           }
                         >
-                          Liberar
+                          Cancelar responsabilidade
                         </button>
                       )}
                     </>
@@ -205,7 +205,22 @@ export function GroupItemsCard({
                         )
                       }
                     >
-                      Eu levo
+                      Responsabilizar-se
+                    </button>
+                  )}
+                  {isOwner && !item.isCreatorPrelist && (
+                    <button
+                      type="button"
+                      className="ghost small-ghost"
+                      disabled={busyItemId === item.id}
+                      title="Colocar em votação novamente"
+                      onClick={() =>
+                        void runItemAction(item.id, () =>
+                          api.reopenGroupItemVote(groupId, item.id),
+                        )
+                      }
+                    >
+                      Voltar para votação
                     </button>
                   )}
                   {isOwner && (
@@ -240,8 +255,8 @@ export function GroupItemsCard({
                     {item.assignedTo !== null && (
                       <p className="item-reservation-warning">
                         {item.assignedTo.id === meId
-                          ? 'Você já se ofereceu para levar'
-                          : `${item.assignedTo.name} já se ofereceu para levar`}{' '}
+                          ? 'Você já se responsabilizou por este item'
+                          : `Responsável: ${item.assignedTo.name}`}{' '}
                         — aguardando novo quórum de votos.
                       </p>
                     )}
@@ -272,7 +287,7 @@ export function GroupItemsCard({
                             )
                           }
                         >
-                          {item.hasUserVoted ? 'Remover voto' : 'Votar'}
+                          {item.hasUserVoted ? 'Desaprovar' : 'Aprovar'}
                         </button>
                       </>
                     ) : (

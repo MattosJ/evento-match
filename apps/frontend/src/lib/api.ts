@@ -197,6 +197,14 @@ export const api = {
     );
   },
 
+  /** Coloca um item da lista oficial de volta para votação (somente o criador). */
+  reopenGroupItemVote(groupId: string, itemId: string): Promise<{ item: EventItem }> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}/reopen-vote`,
+      { method: 'PATCH' },
+    );
+  },
+
   deleteGroupItem(groupId: string, itemId: string): Promise<void> {
     return request(
       `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}`,
