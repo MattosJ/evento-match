@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/CreateGroupModal';
+import { HomeGroupsPreview, type HomeGroupsState } from '../components/HomeGroupsPreview';
 import { JoinGroupCard } from '../components/JoinGroupCard';
+import { HomeActionsSkeleton } from '../components/Skeleton';
 import { api } from '../lib/api';
 import type { User } from '../types';
 
@@ -13,6 +15,8 @@ type AuthState =
 export function HomePage() {
   const navigate = useNavigate();
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
+  const [groupsState, setGroupsState] = useState<HomeGroupsState>({ status: 'loading' });
+  const [groupsReloadToken, setGroupsReloadToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,9 +53,37 @@ export function HomePage() {
     };
   }, [navigate]);
 
-  if (auth.status === 'loading') {
-    return <p className="muted center">Carregando…</p>;
-  }
+  useEffect(() => {
+    if (auth.status !== 'logged') return undefined;
+    let cancelled = false;
+    setGroupsState({ status: 'loading' });
+
+    api
+      .fetchMyGroups()
+      .then((data) => {
+        if (cancelled) return;
+        setGroupsState({
+          status: 'ready',
+          groups: data.groups,
+          pendingInvitesCount: data.pendingInvites.length,
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setGroupsState({
+          status: 'error',
+          message: error instanceof Error ? error.message : 'Erro inesperado',
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.status, groupsReloadToken]);
+
+  const retryGroups = useCallback(() => {
+    setGroupsReloadToken((current) => current + 1);
+  }, []);
 
   const isLoggedIn = auth.status === 'logged';
 
@@ -66,8 +98,15 @@ export function HomePage() {
       </section>
 
       <div className="home-actions">
-        <JoinGroupCard isLoggedIn={isLoggedIn} />
-        <CreateGroupSection isLoggedIn={isLoggedIn} />
+        {auth.status === 'loading' ? (
+          <HomeActionsSkeleton />
+        ) : (
+          <>
+            <JoinGroupCard isLoggedIn={isLoggedIn} />
+            {isLoggedIn && <HomeGroupsPreview state={groupsState} onRetry={retryGroups} />}
+            <CreateGroupSection isLoggedIn={isLoggedIn} />
+          </>
+        )}
       </div>
     </main>
   );

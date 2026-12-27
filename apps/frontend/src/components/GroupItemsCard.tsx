@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api } from '../lib/api';
 import { ITEM_APPROVAL_LABELS, itemApprovalDescription } from '../lib/itemApproval';
 import type { EventItem, ItemApprovalMode } from '../types';
+import { GroupItemsSkeleton } from './Skeleton';
 
 interface GroupItemsCardProps {
   groupId: string;
@@ -149,7 +150,7 @@ export function GroupItemsCard({
       {loadError !== null && <p className="error">{loadError}</p>}
       {actionError !== null && <p className="error">{actionError}</p>}
 
-      {items === null && loadError === null && <p className="muted">Carregando itens…</p>}
+      {items === null && loadError === null && <GroupItemsSkeleton />}
 
       {items !== null && approved.length === 0 && pending.length === 0 && rejected.length === 0 && (
         <p className="muted">

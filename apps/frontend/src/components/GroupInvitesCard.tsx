@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import type { GroupInvite, GroupInviteStatus } from '../types';
+import { GroupInvitesSkeleton } from './Skeleton';
 
 const STATUS_LABEL: Record<GroupInviteStatus, string> = {
   PENDING: 'Pendente',
@@ -110,7 +111,7 @@ export function GroupInvitesCard({ groupId }: GroupInvitesCardProps) {
       <div className="invite-list-block">
         <h3>Convidados</h3>
         {loading ? (
-          <p className="muted small-hint">Carregando convites…</p>
+          <GroupInvitesSkeleton />
         ) : invites.length === 0 ? (
           <p className="muted small-hint">Nenhum convite enviado ainda.</p>
         ) : (
@@ -124,7 +125,7 @@ export function GroupInvitesCard({ groupId }: GroupInvitesCardProps) {
                 {invite.status === 'PENDING' && (
                   <button
                     type="button"
-                    className="ghost small-ghost"
+                    className="ghost small-ghost danger"
                     disabled={removingId === invite.id}
                     onClick={() => void handleRemove(invite.id)}
                   >

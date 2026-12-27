@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditGroupModal } from '../components/EditGroupModal';
 import { GroupInvitesCard } from '../components/GroupInvitesCard';
 import { GroupItemsCard } from '../components/GroupItemsCard';
 import { MatchList } from '../components/MatchList';
+import { GroupPageSkeleton } from '../components/Skeleton';
 import { api } from '../lib/api';
 import { weekdayShort } from '../lib/calendar';
 import { formatConfirmedSlot, formatDate } from '../lib/format';
@@ -82,15 +83,15 @@ export function GroupPage() {
     return (
       <main className="container center">
         <p className="error">{error}</p>
-        <a className="button" href="/">
+        <Link className="button" to="/">
           Voltar ao início
-        </a>
+        </Link>
       </main>
     );
   }
 
   if (view === null) {
-    return <p className="muted center">Carregando…</p>;
+    return <GroupPageSkeleton />;
   }
 
   if ('preview' in view) {
@@ -384,9 +385,9 @@ function GroupHeader({
         </p>
       </div>
       <div className="header-right">
-        <a className="link" href="/">
+        <Link className="link" to="/">
           ← Início
-        </a>
+        </Link>
       </div>
     </header>
   );

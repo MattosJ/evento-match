@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/CreateGroupModal';
 import { JoinGroupCard } from '../components/JoinGroupCard';
+import { MyGroupsSkeleton } from '../components/Skeleton';
 import { ApiError, api } from '../lib/api';
-import { weekdayShort } from '../lib/calendar';
-import { formatConfirmedSlot, formatDate } from '../lib/format';
+import { MATCH_STATUS_LABEL, describeTopSlot, matchStatusBadgeClass } from '../lib/groupSummary';
 import { copyToClipboard, inviteMessage, resultMessage, whatsappUrl } from '../lib/share';
-import type { GroupMatchStatus, MyGroup, PendingInvite } from '../types';
+import type { MyGroup, PendingInvite } from '../types';
 
 type PageState =
   | { status: 'loading' }
@@ -15,12 +15,6 @@ type PageState =
   | { status: 'ready'; groups: MyGroup[]; pendingInvites: PendingInvite[] };
 
 type InviteAction = { id: string; action: 'accept' | 'decline' };
-
-const MATCH_STATUS_LABEL: Record<GroupMatchStatus, string> = {
-  matched: 'Confirmado',
-  partial: 'Parcial',
-  pending: 'Aguardando',
-};
 
 export function MyGroupsPage() {
   const navigate = useNavigate();
@@ -107,7 +101,7 @@ export function MyGroupsPage() {
         </div>
       </header>
 
-      {state.status === 'loading' && <p className="state-block">Carregando…</p>}
+      {state.status === 'loading' && <MyGroupsSkeleton />}
 
       {state.status === 'unauthorized' && (
         <section className="card state-block">
@@ -244,12 +238,7 @@ interface GroupCardProps {
 function GroupCard({ group, copied, onCopy }: GroupCardProps) {
   const percent =
     group.membersCount === 0 ? 0 : Math.round((group.respondedCount / group.membersCount) * 100);
-  const statusClass =
-    group.matchStatus === 'matched'
-      ? 'badge badge-ok'
-      : group.matchStatus === 'partial'
-        ? 'badge badge-partial'
-        : 'badge';
+  const statusClass = matchStatusBadgeClass(group.matchStatus);
 
   return (
     <article className={`card group-card is-${group.matchStatus}`}>
@@ -290,18 +279,4 @@ function GroupCard({ group, copied, onCopy }: GroupCardProps) {
       </div>
     </article>
   );
-}
-
-function describeTopSlot(group: MyGroup): string {
-  if (group.status === 'CONFIRMED' && group.confirmedSlot !== null) {
-    return `Data confirmada: ${formatConfirmedSlot(group.confirmedSlot)}`;
-  }
-  if (group.topSlot === null) {
-    return 'Nenhuma disponibilidade marcada ainda.';
-  }
-  const { dateStr, hourSlot, count, isMatch } = group.topSlot;
-  const hour = hourSlot !== null ? ` às ${hourSlot}` : '';
-  const when = `${weekdayShort(dateStr)}, ${formatDate(dateStr)}${hour}`;
-  const kind = isMatch ? 'Melhor opção' : 'Melhor parcial';
-  return `${kind}: ${when} · ${count}/${group.membersCount} podem`;
 }
