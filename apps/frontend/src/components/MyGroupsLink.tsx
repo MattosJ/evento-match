@@ -15,7 +15,10 @@ export function MyGroupsLink({ pendingInvitesCount }: MyGroupsLinkProps) {
 
   return (
     <Link className="nav-pill nav-pill-notif" to="/my-groups" aria-label={label} title={label}>
-      Meus Grupos
+      <span className="nav-label-full">Meus Grupos</span>
+      <span className="nav-label-short" aria-hidden="true">
+        Grupos
+      </span>
       {hasPending && <span className="notif-dot" aria-hidden="true" />}
     </Link>
   );

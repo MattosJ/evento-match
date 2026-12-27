@@ -6,7 +6,6 @@ import { EditGroupModal } from '../components/EditGroupModal';
 import { GroupInvitesCard } from '../components/GroupInvitesCard';
 import { GroupItemsCard } from '../components/GroupItemsCard';
 import { MatchList } from '../components/MatchList';
-import { MyGroupsLink } from '../components/MyGroupsLink';
 import { api } from '../lib/api';
 import { weekdayShort } from '../lib/calendar';
 import { formatConfirmedSlot, formatDate } from '../lib/format';
@@ -34,7 +33,6 @@ export function GroupPage() {
   const navigate = useNavigate();
   const [view, setView] = useState<GroupView | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
@@ -50,16 +48,6 @@ export function GroupPage() {
       setView(groupView);
       setMe(user);
       setError(null);
-
-      if (user === null) {
-        setPendingInvitesCount(0);
-      } else {
-        try {
-          setPendingInvitesCount(await api.fetchPendingInvitesCount());
-        } catch {
-          setPendingInvitesCount(0);
-        }
-      }
     } catch (err) {
       setView(null);
       setError(err instanceof Error ? err.message : 'Erro inesperado');
@@ -110,7 +98,6 @@ export function GroupPage() {
       <GroupPreviewView
         preview={view}
         loggedIn={me !== null}
-        pendingInvitesCount={pendingInvitesCount}
         joining={joining}
         joinError={joinError}
         onJoin={() => void handleJoin()}
@@ -175,8 +162,6 @@ export function GroupPage() {
         matchRule={group.matchRule}
         confirmed={confirmed}
         creatorOnlyInvite={group.creatorOnlyInvite}
-        showMyGroups
-        pendingInvitesCount={pendingInvitesCount}
       />
 
       {isMember && (
@@ -366,8 +351,6 @@ interface GroupHeaderProps {
   matchRule: MatchRule;
   confirmed: boolean;
   creatorOnlyInvite: boolean;
-  showMyGroups: boolean;
-  pendingInvitesCount: number;
 }
 
 function GroupHeader({
@@ -378,8 +361,6 @@ function GroupHeader({
   matchRule,
   confirmed,
   creatorOnlyInvite,
-  showMyGroups,
-  pendingInvitesCount,
 }: GroupHeaderProps) {
   return (
     <header className="page-header">
@@ -403,7 +384,6 @@ function GroupHeader({
         </p>
       </div>
       <div className="header-right">
-        {showMyGroups && <MyGroupsLink pendingInvitesCount={pendingInvitesCount} />}
         <a className="link" href="/">
           ← Início
         </a>
@@ -415,7 +395,6 @@ function GroupHeader({
 interface GroupPreviewViewProps {
   preview: GroupPreview;
   loggedIn: boolean;
-  pendingInvitesCount: number;
   joining: boolean;
   joinError: string | null;
   onJoin: () => void;
@@ -424,7 +403,6 @@ interface GroupPreviewViewProps {
 function GroupPreviewView({
   preview,
   loggedIn,
-  pendingInvitesCount,
   joining,
   joinError,
   onJoin,
@@ -441,8 +419,6 @@ function GroupPreviewView({
         matchRule={group.matchRule}
         confirmed={group.status === 'CONFIRMED'}
         creatorOnlyInvite={group.creatorOnlyInvite}
-        showMyGroups={loggedIn}
-        pendingInvitesCount={pendingInvitesCount}
       />
 
       {canJoin ? (

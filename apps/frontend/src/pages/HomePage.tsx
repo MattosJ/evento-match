@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreateGroupModal } from '../components/CreateGroupModal';
 import { JoinGroupCard } from '../components/JoinGroupCard';
-import { MyGroupsLink } from '../components/MyGroupsLink';
 import { api } from '../lib/api';
 import type { User } from '../types';
 
@@ -14,7 +13,6 @@ type AuthState =
 export function HomePage() {
   const navigate = useNavigate();
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
-  const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,13 +37,6 @@ export function HomePage() {
             // Código inválido/grupo restrito sem convite: a página do grupo exibe erro/prévia.
           }
         }
-        if (cancelled) return;
-        try {
-          const count = await api.fetchPendingInvitesCount();
-          if (!cancelled) setPendingInvitesCount(count);
-        } catch {
-          // A bolinha é complementar; não bloqueia a tela inicial.
-        }
         if (!cancelled && pending !== null) navigate(`/g/${pending}`);
       } catch {
         if (!cancelled) setAuth({ status: 'anonymous' });
@@ -65,50 +56,20 @@ export function HomePage() {
   const isLoggedIn = auth.status === 'logged';
 
   return (
-    <main className="container">
-      <header className="page-header">
-        <h1>Eventos Match</h1>
-        {isLoggedIn && (
-          <div className="header-right">
-            <MyGroupsLink pendingInvitesCount={pendingInvitesCount} />
-            <LoggedUser user={auth.user} />
-          </div>
-        )}
-      </header>
+    <main className="container home-container">
+      <section className="home-hero">
+        <h1>Planeje todo o seu evento em um lugar só.</h1>
+        <p>
+          Encontre a melhor data por maioria ou unanimidade, organize a lista do que cada um vai
+          levar e dê o match perfeito no horário do seu grupo.
+        </p>
+      </section>
 
-      {!isLoggedIn && (
-        <section className="card hero">
-          <p>Encontre a melhor data (e horário) para o seu grupo.</p>
-          <a className="button" href="/api/auth/google">
-            Entrar com Google
-          </a>
-        </section>
-      )}
-
-      <JoinGroupCard isLoggedIn={isLoggedIn} />
-
-      <CreateGroupSection isLoggedIn={isLoggedIn} />
+      <div className="home-actions">
+        <JoinGroupCard isLoggedIn={isLoggedIn} />
+        <CreateGroupSection isLoggedIn={isLoggedIn} />
+      </div>
     </main>
-  );
-}
-
-function LoggedUser({ user }: { user: User }) {
-  return (
-    <div className="user">
-      {user.avatarUrl && <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-      <span>{user.name}</span>
-      <button
-        className="link"
-        onClick={() => {
-          api
-            .logout()
-            .catch(() => undefined)
-            .finally(() => window.location.reload());
-        }}
-      >
-        Sair
-      </button>
-    </div>
   );
 }
 
@@ -117,7 +78,7 @@ function CreateGroupSection({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   return (
-    <section className="card">
+    <section className="card create-card">
       <h2>Criar novo grupo</h2>
       <p className="muted small-hint">
         Defina modo e regra, compartilhe o código e acompanhe o match do pessoal.

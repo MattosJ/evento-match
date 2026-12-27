@@ -37,7 +37,7 @@ export function JoinGroupCard({ isLoggedIn }: JoinGroupCardProps) {
   }
 
   return (
-    <section className="card" id="entrar-em-grupo">
+    <section className="card join-card" id="entrar-em-grupo">
       <h2>Entrar em um grupo</h2>
       <form className="form" onSubmit={handleSubmit}>
         <div className="row join-row">
