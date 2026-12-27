@@ -108,7 +108,7 @@ O login é exclusivamente via Google (sem senha/e-mail local). A sessão é um c
 | POST | `/api/groups/join` | `{ code }` — entra no grupo (idempotente) |
 | GET | `/api/groups/:code` | Detalhes + membros + disponibilidades + match (exige login, não precisa ser membro) |
 | PUT | `/api/groups/:code/availability` | `{ slots: [{ dateStr, hourSlot? }] }` — substitui as disponibilidades do usuário |
-| POST | `/api/groups/:code/confirm` | `{ dateStr, hourSlot? }` — só o dono; status → `CONFIRMED` |
+| POST | `/api/groups/:code/confirm` | `{ dateStr, hourSlot? }` — só o criador; status → `CONFIRMED` |
 
 ### Regra de match
 

@@ -289,7 +289,7 @@ export function GroupPage() {
               <span className="member-name">
                 {member.name}
                 {member.userId === me.id ? ' (você)' : ''}
-                {member.userId === group.owner.id ? ' · dono' : ''}
+                {member.userId === group.owner.id ? ' · criador' : ''}
               </span>
               <span
                 className={

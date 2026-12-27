@@ -357,7 +357,7 @@ export async function confirmSlot(userId: string, code: string, slot: SlotInput)
   const group = await prisma.group.findUnique({ where: { code }, include: { owner: true } });
   if (!group) throw new HttpError(404, 'Grupo não encontrado');
   if (group.ownerId !== userId) {
-    throw new HttpError(403, 'Apenas o dono do grupo pode confirmar o slot');
+    throw new HttpError(403, 'Apenas o criador do grupo pode confirmar o slot');
   }
 
   const [normalized] = normalizeSlots(group, [slot]);

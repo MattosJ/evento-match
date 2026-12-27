@@ -123,7 +123,7 @@ export const api = {
     return request(`/api/groups/${encodeURIComponent(groupId)}/leave`, { method: 'DELETE' });
   },
 
-  /** Grupos em que o usuário logado é membro (dono ou convidado) + convites pendentes. */
+  /** Grupos em que o usuário logado é membro (criador ou convidado) + convites pendentes. */
   fetchMyGroups(): Promise<MyGroupsData> {
     return request('/api/groups/my');
   },

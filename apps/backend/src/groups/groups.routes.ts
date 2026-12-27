@@ -178,7 +178,7 @@ groupsRouter.put('/:code/availability', requireAuth, async (req, res) => {
   res.json(details);
 });
 
-/** Só o dono confirma o slot final; muda o status para CONFIRMED. */
+/** Só o criador confirma o slot final; muda o status para CONFIRMED. */
 groupsRouter.post('/:code/confirm', requireAuth, async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
   const slot = confirmSlotSchema.parse(req.body);

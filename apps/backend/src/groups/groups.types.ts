@@ -76,7 +76,7 @@ export interface MyGroupDTO extends GroupDTO {
   updatedAt: string;
 }
 
-/** Metadados públicos do grupo (sem dono, membros ou contagens). */
+/** Metadados públicos do grupo (sem criador, membros ou contagens). */
 export interface GroupPreviewMetadataDTO {
   id: string;
   name: string;
