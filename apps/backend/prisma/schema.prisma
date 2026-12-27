@@ -28,17 +28,32 @@ enum InviteStatus {
   DECLINED
 }
 
+enum ItemApprovalMode {
+  CREATOR_ONLY
+  CREATOR_OR_MAJORITY
+  MAJORITY_ONLY
+}
+
+enum ItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
-  id             String         @id @default(cuid())
-  googleId       String         @unique
-  name           String
-  email          String
-  avatarUrl      String?
-  createdAt      DateTime       @default(now())
-  ownedGroups    Group[]        @relation("GroupOwner")
-  memberships    GroupMember[]
-  availabilities Availability[]
-  sentInvites    GroupInvite[]  @relation("GroupInviteInviter")
+  id                 String          @id @default(cuid())
+  googleId           String          @unique
+  name               String
+  email              String
+  avatarUrl          String?
+  createdAt          DateTime        @default(now())
+  ownedGroups        Group[]         @relation("GroupOwner")
+  memberships        GroupMember[]
+  availabilities     Availability[]
+  sentInvites        GroupInvite[]   @relation("GroupInviteInviter")
+  createdEventItems  EventItem[]     @relation("EventItemCreator")
+  assignedEventItems EventItem[]     @relation("EventItemAssignee")
+  eventItemVotes     EventItemVote[]
 
   @@map("users")
 }
@@ -54,16 +69,18 @@ model Group {
   endDate           DateTime?
   slotStartHour     Int            @default(8) // início do grid de horários (inclusivo)
   slotEndHour       Int            @default(22) // fim do grid de horários (exclusivo)
-  status            GroupStatus    @default(OPEN)
-  creatorOnlyInvite Boolean        @default(false)
+  status            GroupStatus      @default(OPEN)
+  creatorOnlyInvite Boolean          @default(false)
+  itemApprovalMode  ItemApprovalMode @default(CREATOR_OR_MAJORITY)
   // Slot confirmado: "YYYY-MM-DD" (modo DAY) ou "YYYY-MM-DDTHH:mm" (modo DAY_TIME)
   confirmedSlot     String?
   ownerId           String
-  owner             User           @relation("GroupOwner", fields: [ownerId], references: [id])
-  createdAt         DateTime       @default(now())
+  owner             User             @relation("GroupOwner", fields: [ownerId], references: [id])
+  createdAt         DateTime         @default(now())
   members           GroupMember[]
   availabilities    Availability[]
   invites           GroupInvite[]
+  items             EventItem[]
 
   @@map("groups")
 }
@@ -107,4 +124,36 @@ model GroupInvite {
   @@unique([groupId, email])
   @@index([email, status])
   @@map("group_invites")
+}
+
+model EventItem {
+  id               String     @id @default(cuid())
+  groupId          String
+  name             String
+  quantity         String?
+  createdAt        DateTime   @default(now())
+  createdById      String
+  isCreatorPrelist Boolean    @default(false)
+  creatorStatus    ItemStatus @default(PENDING)
+  assignedToId     String?
+  group            Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy        User       @relation("EventItemCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  assignedTo       User?      @relation("EventItemAssignee", fields: [assignedToId], references: [id], onDelete: Cascade)
+  votes            EventItemVote[]
+
+  @@index([groupId])
+  @@index([assignedToId])
+  @@map("event_items")
+}
+
+model EventItemVote {
+  id     String    @id @default(cuid())
+  itemId String
+  userId String
+  item   EventItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, userId])
+  @@index([userId])
+  @@map("event_item_votes")
 }

@@ -1,3 +1,4 @@
+import type { ItemApprovalMode } from '../items/items.types';
 import type { MatchResult } from '../match/compute-match';
 
 export interface UserDTO {
@@ -21,6 +22,8 @@ export interface GroupDTO {
   status: 'OPEN' | 'CONFIRMED';
   /** Quando true, apenas o criador pode convidar pessoas por e-mail Google. */
   creatorOnlyInvite: boolean;
+  /** Regra de aprovação das sugestões da lista colaborativa "O que levar". */
+  itemApprovalMode: ItemApprovalMode;
   /** "YYYY-MM-DD" ou "YYYY-MM-DDTHH:mm" */
   confirmedSlot: string | null;
   owner: UserDTO;

@@ -5,6 +5,19 @@ import {
   listPendingInvites,
   revokeGroupInvite,
 } from '../invites/invites.service';
+import {
+  createEventItemSchema,
+  eventItemParamsSchema,
+  itemDecisionSchema,
+} from '../items/items.schemas';
+import {
+  createEventItem,
+  decideEventItem,
+  deleteEventItem,
+  listEventItems,
+  toggleItemAssignment,
+  toggleItemVote,
+} from '../items/items.service';
 import { requireAuth, resolveOptionalUser } from '../middleware/require-auth';
 import {
   codeParamSchema,
@@ -55,7 +68,7 @@ groupsRouter.get('/my', requireAuth, async (req, res) => {
   res.json({ groups, pendingInvites });
 });
 
-/** Atualiza título/descrição do grupo (somente o criador). */
+/** Atualiza título, descrição e regra de aprovação de itens (somente o criador). */
 groupsRouter.patch('/:groupId', requireAuth, async (req, res) => {
   const { groupId } = groupIdPathParamSchema.parse(req.params);
   const input = updateGroupSchema.parse(req.body);
@@ -74,6 +87,52 @@ groupsRouter.delete('/:groupId/leave', requireAuth, async (req, res) => {
 groupsRouter.delete('/:groupId', requireAuth, async (req, res) => {
   const { groupId } = groupIdPathParamSchema.parse(req.params);
   await deleteGroup(req.user.id, groupId);
+  res.status(204).send();
+});
+
+/* ------------------- lista colaborativa ("O que levar") ------------------- */
+
+/** Lista os itens do grupo com status calculado dinamicamente (somente membros). */
+groupsRouter.get('/:groupId/items', requireAuth, async (req, res) => {
+  const { groupId } = groupIdPathParamSchema.parse(req.params);
+  const data = await listEventItems(groupId, req.user.id);
+  res.json(data);
+});
+
+/** Adiciona item: pré-lista (criador) ou sugestão com voto inicial (membro). */
+groupsRouter.post('/:groupId/items', requireAuth, async (req, res) => {
+  const { groupId } = groupIdPathParamSchema.parse(req.params);
+  const input = createEventItemSchema.parse(req.body);
+  const item = await createEventItem(groupId, req.user.id, input);
+  res.status(201).json({ item });
+});
+
+/** Alterna o voto do usuário em uma sugestão. */
+groupsRouter.post('/:groupId/items/:itemId/vote', requireAuth, async (req, res) => {
+  const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
+  const item = await toggleItemVote(groupId, req.user.id, itemId);
+  res.json({ item });
+});
+
+/** Aprova/rejeita uma sugestão (somente o criador; respeita o modo do grupo). */
+groupsRouter.patch('/:groupId/items/:itemId/decision', requireAuth, async (req, res) => {
+  const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
+  const input = itemDecisionSchema.parse(req.body);
+  const item = await decideEventItem(groupId, req.user.id, itemId, input);
+  res.json({ item });
+});
+
+/** Assume ("Eu levo") ou libera um item aprovado. */
+groupsRouter.patch('/:groupId/items/:itemId/assign', requireAuth, async (req, res) => {
+  const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
+  const item = await toggleItemAssignment(groupId, req.user.id, itemId);
+  res.json({ item });
+});
+
+/** Remove um item (criador ou autor da sugestão enquanto pendente). */
+groupsRouter.delete('/:groupId/items/:itemId', requireAuth, async (req, res) => {
+  const { groupId, itemId } = eventItemParamsSchema.parse(req.params);
+  await deleteEventItem(groupId, req.user.id, itemId);
   res.status(204).send();
 });
 

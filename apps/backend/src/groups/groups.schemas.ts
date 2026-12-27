@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { itemApprovalModeSchema } from '../items/items.schemas';
 
 /** E-mail normalizado (trim + lowercase) para convites por e-mail. */
 export const inviteEmailSchema = z
@@ -36,6 +37,7 @@ export const createGroupSchema = z
     slotStartHour: z.number().int().min(0).max(23).default(8),
     slotEndHour: z.number().int().min(1).max(24).default(22),
     creatorOnlyInvite: z.boolean().default(false),
+    itemApprovalMode: itemApprovalModeSchema.default('CREATOR_OR_MAJORITY'),
   })
   .refine((group) => !group.startDate || !group.endDate || group.startDate <= group.endDate, {
     message: 'startDate deve ser anterior ou igual a endDate',
@@ -49,10 +51,17 @@ export const updateGroupSchema = z
   .object({
     title: z.string().trim().min(1, 'Título obrigatório').max(120).optional(),
     description: z.string().trim().max(500, 'Descrição muito longa').nullable().optional(),
+    itemApprovalMode: itemApprovalModeSchema.optional(),
   })
-  .refine((input) => input.title !== undefined || input.description !== undefined, {
-    message: 'Informe ao menos um campo para atualizar',
-  });
+  .refine(
+    (input) =>
+      input.title !== undefined ||
+      input.description !== undefined ||
+      input.itemApprovalMode !== undefined,
+    {
+      message: 'Informe ao menos um campo para atualizar',
+    },
+  );
 
 export const joinGroupSchema = z.object({
   code: groupCodeSchema,

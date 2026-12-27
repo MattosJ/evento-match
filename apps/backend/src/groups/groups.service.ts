@@ -40,6 +40,7 @@ export async function createGroup(owner: AuthUser, input: CreateGroupInput): Pro
     slotStartHour: input.slotStartHour,
     slotEndHour: input.slotEndHour,
     creatorOnlyInvite: input.creatorOnlyInvite,
+    itemApprovalMode: input.itemApprovalMode,
     ownerId: owner.id,
   };
 
@@ -398,6 +399,7 @@ export async function updateGroup(
       ? null
       : input.description;
   }
+  if (input.itemApprovalMode !== undefined) data.itemApprovalMode = input.itemApprovalMode;
 
   const updated = await prisma.group.update({
     where: { id: group.id },
@@ -532,6 +534,7 @@ function toGroupDTO(
     slotEndHour: group.slotEndHour,
     status: group.status,
     creatorOnlyInvite: group.creatorOnlyInvite,
+    itemApprovalMode: group.itemApprovalMode,
     confirmedSlot: group.confirmedSlot,
     owner: { id: owner.id, name: owner.name, avatarUrl: owner.avatarUrl },
     createdAt: group.createdAt.toISOString(),
