@@ -4,7 +4,7 @@ interface MyGroupsLinkProps {
   pendingInvitesCount: number;
 }
 
-function FolderIcon() {
+export function FolderIcon() {
   return (
     <svg
       className="nav-icon"
@@ -43,10 +43,7 @@ export function MyGroupsLink({ pendingInvitesCount }: MyGroupsLinkProps) {
       title={label}
     >
       <FolderIcon />
-      <span className="nav-label-full">Meus Grupos</span>
-      <span className="nav-label-short" aria-hidden="true">
-        Grupos
-      </span>
+      <span>Meus Grupos</span>
       {hasPending && <span className="notif-dot" aria-hidden="true" />}
     </NavLink>
   );
