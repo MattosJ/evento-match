@@ -12,17 +12,22 @@ import {
   createGroupSchema,
   createInviteSchema,
   groupIdParamSchema,
+  groupIdPathParamSchema,
   groupInviteParamsSchema,
   joinGroupSchema,
   replaceAvailabilitySchema,
+  updateGroupSchema,
 } from './groups.schemas';
 import {
   confirmSlot,
   createGroup,
+  deleteGroup,
   getGroupView,
   getMyGroups,
   joinGroup,
+  leaveGroup,
   replaceAvailability,
+  updateGroup,
 } from './groups.service';
 
 export const groupsRouter = Router();
@@ -48,6 +53,28 @@ groupsRouter.get('/my', requireAuth, async (req, res) => {
     listPendingInvites(req.user.id, req.user.email),
   ]);
   res.json({ groups, pendingInvites });
+});
+
+/** Atualiza título/descrição do grupo (somente o criador). */
+groupsRouter.patch('/:groupId', requireAuth, async (req, res) => {
+  const { groupId } = groupIdPathParamSchema.parse(req.params);
+  const input = updateGroupSchema.parse(req.body);
+  const group = await updateGroup(req.user.id, groupId, input);
+  res.json({ group });
+});
+
+/** Sai do grupo removendo disponibilidades e participação (somente membros comuns). */
+groupsRouter.delete('/:groupId/leave', requireAuth, async (req, res) => {
+  const { groupId } = groupIdPathParamSchema.parse(req.params);
+  await leaveGroup(req.user.id, groupId);
+  res.status(204).send();
+});
+
+/** Exclui o grupo e os dados dependentes (somente o criador). */
+groupsRouter.delete('/:groupId', requireAuth, async (req, res) => {
+  const { groupId } = groupIdPathParamSchema.parse(req.params);
+  await deleteGroup(req.user.id, groupId);
+  res.status(204).send();
 });
 
 /** Lista os convites por e-mail de um grupo restrito (somente o criador). */

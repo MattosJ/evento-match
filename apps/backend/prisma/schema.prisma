@@ -47,6 +47,7 @@ model Group {
   id                String         @id @default(cuid())
   code              String         @unique
   title             String
+  description       String?
   mode              GroupMode      @default(DAY)
   matchRule         MatchRule      @default(MAJORITY)
   startDate         DateTime?

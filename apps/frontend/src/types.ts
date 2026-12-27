@@ -13,6 +13,7 @@ export interface Group {
   id: string;
   code: string;
   title: string;
+  description: string | null;
   mode: GroupMode;
   matchRule: MatchRule;
   /** YYYY-MM-DD */
@@ -66,6 +67,7 @@ export interface GroupDetails {
 export interface GroupPreviewMetadata {
   id: string;
   name: string;
+  description: string | null;
   code: string;
   mode: GroupMode;
   matchRule: MatchRule;

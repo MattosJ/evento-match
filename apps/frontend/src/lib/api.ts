@@ -55,6 +55,11 @@ export interface CreateGroupPayload {
   creatorOnlyInvite: boolean;
 }
 
+export interface UpdateGroupPayload {
+  title?: string;
+  description?: string | null;
+}
+
 export interface SlotPayload {
   dateStr: string;
   hourSlot?: string | null;
@@ -86,6 +91,24 @@ export const api = {
 
   joinGroup(code: string): Promise<{ group: Group; joined: boolean }> {
     return request('/api/groups/join', { method: 'POST', body: JSON.stringify({ code }) });
+  },
+
+  /** Atualiza título/descrição do grupo (somente o criador). */
+  updateGroup(groupId: string, payload: UpdateGroupPayload): Promise<{ group: Group }> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /** Exclui o grupo e os dados dependentes (somente o criador). */
+  deleteGroup(groupId: string): Promise<void> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+  },
+
+  /** Sai do grupo removendo as disponibilidades do usuário (não-criador). */
+  leaveGroup(groupId: string): Promise<void> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}/leave`, { method: 'DELETE' });
   },
 
   /** Grupos em que o usuário logado é membro (dono ou convidado) + convites pendentes. */

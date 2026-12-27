@@ -9,7 +9,7 @@ import { HttpError } from '../lib/http-error';
 import { prisma } from '../lib/prisma';
 import type { AuthUser } from '../middleware/require-auth';
 import { computeMatch, type MatchSlot } from '../match/compute-match';
-import type { CreateGroupInput, SlotInput } from './groups.schemas';
+import type { CreateGroupInput, SlotInput, UpdateGroupInput } from './groups.schemas';
 import type {
   AvailabilityDTO,
   GroupDTO,
@@ -195,6 +195,7 @@ export async function getGroupPreview(
       id: true,
       code: true,
       title: true,
+      description: true,
       mode: true,
       matchRule: true,
       status: true,
@@ -226,6 +227,7 @@ export async function getGroupPreview(
     group: {
       id: group.id,
       name: group.title,
+      description: group.description,
       code: group.code,
       mode: group.mode,
       matchRule: group.matchRule,
@@ -372,6 +374,83 @@ export async function confirmSlot(userId: string, code: string, slot: SlotInput)
   return toGroupDTO(updated, updated.owner);
 }
 
+/* ---------------------------- gerenciamento --------------------------- */
+
+/** Atualiza os campos editáveis do grupo (somente o criador). */
+export async function updateGroup(
+  userId: string,
+  groupId: string,
+  input: UpdateGroupInput,
+): Promise<GroupDTO> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { id: true, ownerId: true },
+  });
+  if (!group) throw new HttpError(404, 'Grupo não encontrado');
+  if (group.ownerId !== userId) {
+    throw new HttpError(403, 'Apenas o criador do grupo pode editá-lo');
+  }
+
+  const data: Prisma.GroupUpdateInput = {};
+  if (input.title !== undefined) data.title = input.title;
+  if (input.description !== undefined) {
+    data.description = input.description === null || input.description.length === 0
+      ? null
+      : input.description;
+  }
+
+  const updated = await prisma.group.update({
+    where: { id: group.id },
+    data,
+    include: { owner: true },
+  });
+  return toGroupDTO(updated, updated.owner);
+}
+
+/** Exclui o grupo e todos os dados dependentes (somente o criador). */
+export async function deleteGroup(userId: string, groupId: string): Promise<void> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { id: true, ownerId: true },
+  });
+  if (!group) throw new HttpError(404, 'Grupo não encontrado');
+  if (group.ownerId !== userId) {
+    throw new HttpError(403, 'Apenas o criador do grupo pode excluí-lo');
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Os relacionamentos já possuem onDelete: Cascade no schema; a remoção
+    // explícita em transação garante a limpeza mesmo se o schema mudar.
+    await tx.availability.deleteMany({ where: { groupId: group.id } });
+    await tx.groupInvite.deleteMany({ where: { groupId: group.id } });
+    await tx.groupMember.deleteMany({ where: { groupId: group.id } });
+    await tx.group.delete({ where: { id: group.id } });
+  });
+}
+
+/** Sai do grupo removendo as disponibilidades e a participação (não-criador). */
+export async function leaveGroup(userId: string, groupId: string): Promise<void> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { id: true, ownerId: true },
+  });
+  if (!group) throw new HttpError(404, 'Grupo não encontrado');
+  if (group.ownerId === userId) {
+    throw new HttpError(400, 'O criador não pode sair do grupo; exclua o grupo');
+  }
+
+  const membership = await prisma.groupMember.findUnique({
+    where: { groupId_userId: { groupId: group.id, userId } },
+    select: { id: true },
+  });
+  if (!membership) throw new HttpError(403, 'Você não é membro deste grupo');
+
+  await prisma.$transaction(async (tx) => {
+    await tx.availability.deleteMany({ where: { groupId: group.id, userId } });
+    await tx.groupMember.delete({ where: { id: membership.id } });
+  });
+}
+
 /* ------------------------------- helpers ------------------------------ */
 
 function generateCode(length = CODE_LENGTH): string {
@@ -444,6 +523,7 @@ function toGroupDTO(
     id: group.id,
     code: group.code,
     title: group.title,
+    description: group.description,
     mode: group.mode,
     matchRule: group.matchRule,
     startDate: toDateStr(group.startDate),

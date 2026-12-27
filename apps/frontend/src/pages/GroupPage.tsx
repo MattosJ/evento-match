@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EditGroupModal } from '../components/EditGroupModal';
 import { GroupInvitesCard } from '../components/GroupInvitesCard';
 import { MatchList } from '../components/MatchList';
 import { MyGroupsLink } from '../components/MyGroupsLink';
@@ -15,6 +17,7 @@ import {
   whatsappUrl,
 } from '../lib/share';
 import type {
+  Group,
   GroupDetails,
   GroupMode,
   GroupPreview,
@@ -27,6 +30,7 @@ type Me = { id: string; name: string };
 
 export function GroupPage() {
   const { code = '' } = useParams();
+  const navigate = useNavigate();
   const [view, setView] = useState<GroupView | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
@@ -35,6 +39,9 @@ export function GroupPage() {
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -149,10 +156,19 @@ export function GroupPage() {
     }
   }
 
+  function handleGroupUpdated(updated: Group): void {
+    setView((current) => {
+      if (current === null || 'preview' in current) return current;
+      return { ...current, group: updated };
+    });
+    setEditOpen(false);
+  }
+
   return (
     <main className="container">
       <GroupHeader
         title={group.title}
+        description={group.description}
         code={group.code}
         mode={group.mode}
         matchRule={group.matchRule}
@@ -161,6 +177,25 @@ export function GroupPage() {
         showMyGroups
         pendingInvitesCount={pendingInvitesCount}
       />
+
+      {isMember && (
+        <div className="group-actions">
+          {isOwner ? (
+            <>
+              <button type="button" className="ghost" onClick={() => setEditOpen(true)}>
+                Editar grupo
+              </button>
+              <button type="button" className="ghost danger" onClick={() => setDeleteOpen(true)}>
+                Excluir grupo
+              </button>
+            </>
+          ) : (
+            <button type="button" className="ghost danger" onClick={() => setLeaveOpen(true)}>
+              Sair do grupo
+            </button>
+          )}
+        </div>
+      )}
 
       {confirmed && (
         <section className="card confirmed-card">
@@ -263,12 +298,58 @@ export function GroupPage() {
         onConfirm={handleConfirm}
         confirmingKey={confirmingKey}
       />
+
+      {editOpen && (
+        <EditGroupModal
+          group={group}
+          onClose={() => setEditOpen(false)}
+          onSaved={handleGroupUpdated}
+        />
+      )}
+
+      {deleteOpen && (
+        <ConfirmDialog
+          title="Excluir grupo"
+          confirmLabel="Excluir grupo"
+          busyLabel="Excluindo…"
+          onClose={() => setDeleteOpen(false)}
+          onConfirm={async () => {
+            await api.deleteGroup(group.id);
+            navigate('/my-groups');
+          }}
+        >
+          <p>
+            Tem certeza que deseja excluir <strong>{group.title}</strong>? Todos os membros,
+            disponibilidades e convites serão removidos permanentemente. Esta ação não pode ser
+            desfeita.
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {leaveOpen && (
+        <ConfirmDialog
+          title="Sair do grupo"
+          confirmLabel="Sair do grupo"
+          busyLabel="Saindo…"
+          onClose={() => setLeaveOpen(false)}
+          onConfirm={async () => {
+            await api.leaveGroup(group.id);
+            navigate('/my-groups');
+          }}
+        >
+          <p>
+            Tem certeza que deseja sair de <strong>{group.title}</strong>? As datas que você marcou
+            serão removidas.
+          </p>
+        </ConfirmDialog>
+      )}
     </main>
   );
 }
 
 interface GroupHeaderProps {
   title: string;
+  description: string | null;
   code: string;
   mode: GroupMode;
   matchRule: MatchRule;
@@ -280,6 +361,7 @@ interface GroupHeaderProps {
 
 function GroupHeader({
   title,
+  description,
   code,
   mode,
   matchRule,
@@ -292,6 +374,9 @@ function GroupHeader({
     <header className="page-header">
       <div>
         <h1>{title}</h1>
+        {description !== null && description.length > 0 && (
+          <p className="group-description">{description}</p>
+        )}
         <p className="muted group-meta">
           <span className="code-chip">{code}</span> ·{' '}
           {mode === 'DAY' ? 'só dias' : 'dia e horário'} ·{' '}
@@ -339,6 +424,7 @@ function GroupPreviewView({
     <main className="container">
       <GroupHeader
         title={group.name}
+        description={group.description}
         code={group.code}
         mode={group.mode}
         matchRule={group.matchRule}

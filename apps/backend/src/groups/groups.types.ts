@@ -10,6 +10,7 @@ export interface GroupDTO {
   id: string;
   code: string;
   title: string;
+  description: string | null;
   mode: 'DAY' | 'DAY_TIME';
   matchRule: 'ALL' | 'MAJORITY';
   /** YYYY-MM-DD */
@@ -76,6 +77,7 @@ export interface MyGroupDTO extends GroupDTO {
 export interface GroupPreviewMetadataDTO {
   id: string;
   name: string;
+  description: string | null;
   code: string;
   mode: 'DAY' | 'DAY_TIME';
   matchRule: 'ALL' | 'MAJORITY';

@@ -681,6 +681,364 @@ check('POST /api/groups/join após convite removido → 403', linkerBlockedJoin.
 const deleteAccepted = await call(ownerCookie, 'DELETE', `${restrictedInvitesPath}/${inviteeInviteId}`);
 check('DELETE /api/groups/:id/invites/:inviteId de convite aceito → 400', deleteAccepted.status === 400, deleteAccepted.json);
 
+/* ---------- gerenciamento: editar, excluir e sair do grupo ---------- */
+
+// Grupo dedicado para edição e saída de membro comum.
+const managedCreated = await call(ownerCookie, 'POST', '/api/groups', {
+  title: 'Grupo para gerenciar',
+  mode: 'DAY',
+  matchRule: 'ALL',
+});
+const managedId: string = managedCreated.json?.group?.id ?? '';
+const managedCode: string = managedCreated.json?.group?.code ?? '';
+check(
+  'POST /api/groups (gerenciamento) → 201 com description inicial null',
+  managedCreated.status === 201 &&
+    managedId.length > 0 &&
+    managedCode.length === 6 &&
+    managedCreated.json?.group?.description === null,
+  managedCreated.json,
+);
+await call(guestCookie, 'POST', '/api/groups/join', { code: managedCode });
+await call(inviteeCookie, 'POST', '/api/groups/join', { code: managedCode });
+
+const patchAnon = await call(null, 'PATCH', `/api/groups/${managedId}`, {
+  title: 'Não autorizado',
+});
+check('PATCH /api/groups/:groupId sem sessão → 401', patchAnon.status === 401, patchAnon.json);
+
+const patchByMember = await call(guestCookie, 'PATCH', `/api/groups/${managedId}`, {
+  title: 'Tentativa de membro',
+});
+check(
+  'PATCH /api/groups/:groupId por membro comum → 403',
+  patchByMember.status === 403,
+  patchByMember.json,
+);
+
+const patchByNonMember = await call(linkerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  title: 'Tentativa de não-membro',
+});
+check(
+  'PATCH /api/groups/:groupId por não-membro → 403',
+  patchByNonMember.status === 403,
+  patchByNonMember.json,
+);
+
+const patchEmpty = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {});
+check('PATCH /api/groups/:groupId sem campos → 400', patchEmpty.status === 400, patchEmpty.json);
+
+const patchBlankTitle = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  title: '   ',
+});
+check(
+  'PATCH /api/groups/:groupId com título vazio → 400',
+  patchBlankTitle.status === 400,
+  patchBlankTitle.json,
+);
+
+const patchLongDescription = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  description: 'x'.repeat(501),
+});
+check(
+  'PATCH /api/groups/:groupId com descrição > 500 chars → 400',
+  patchLongDescription.status === 400,
+  patchLongDescription.json,
+);
+
+const patchMissing = await call(ownerCookie, 'PATCH', '/api/groups/grupo-inexistente', {
+  title: 'Qualquer',
+});
+check(
+  'PATCH /api/groups/:groupId inexistente → 404',
+  patchMissing.status === 404,
+  patchMissing.json,
+);
+
+const patched = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  title: '  Gerenciado editado  ',
+  description: '  Levar gelo e refrigerante  ',
+});
+check(
+  'PATCH /api/groups/:groupId pelo criador → 200, título/descrição normalizados e demais campos intactos',
+  patched.status === 200 &&
+    patched.json?.group?.id === managedId &&
+    patched.json?.group?.title === 'Gerenciado editado' &&
+    patched.json?.group?.description === 'Levar gelo e refrigerante' &&
+    patched.json?.group?.code === managedCode &&
+    patched.json?.group?.mode === 'DAY' &&
+    patched.json?.group?.matchRule === 'ALL' &&
+    patched.json?.group?.owner?.id === owner.id,
+  patched.json,
+);
+
+const managedPreview = await call(null, 'GET', `/api/groups/${managedCode}`);
+check(
+  'GET /api/groups/:code após edição → prévia reflete nome/descrição sem dados sensíveis',
+  managedPreview.status === 200 &&
+    managedPreview.json?.preview === true &&
+    managedPreview.json?.group?.name === 'Gerenciado editado' &&
+    managedPreview.json?.group?.description === 'Levar gelo e refrigerante' &&
+    previewLeakChecks(managedPreview, restrictedForbidden),
+  managedPreview.json,
+);
+
+const managedDetails = await call(guestCookie, 'GET', `/api/groups/${managedCode}`);
+check(
+  'GET /api/groups/:code como membro após edição → nome/descrição atualizados',
+  managedDetails.status === 200 &&
+    managedDetails.json?.preview === undefined &&
+    managedDetails.json?.group?.title === 'Gerenciado editado' &&
+    managedDetails.json?.group?.description === 'Levar gelo e refrigerante',
+  managedDetails.json,
+);
+
+const managedMy = await call(ownerCookie, 'GET', myGroupsPath);
+const managedSummary = findGroupSummary(managedMy, managedId);
+check(
+  'GET /api/groups/my após edição → resumo reflete nome/descrição',
+  managedSummary?.title === 'Gerenciado editado' &&
+    managedSummary?.description === 'Levar gelo e refrigerante' &&
+    managedSummary?.role === 'owner',
+  managedSummary,
+);
+
+const patchDescriptionOnly = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  description: 'Nova descrição',
+});
+check(
+  'PATCH /api/groups/:groupId só com descrição → 200 e mantém título',
+  patchDescriptionOnly.status === 200 &&
+    patchDescriptionOnly.json?.group?.title === 'Gerenciado editado' &&
+    patchDescriptionOnly.json?.group?.description === 'Nova descrição',
+  patchDescriptionOnly.json,
+);
+
+const patchClearDescription = await call(ownerCookie, 'PATCH', `/api/groups/${managedId}`, {
+  description: null,
+});
+check(
+  'PATCH /api/groups/:groupId com description=null → limpa descrição e mantém título',
+  patchClearDescription.status === 200 &&
+    patchClearDescription.json?.group?.title === 'Gerenciado editado' &&
+    patchClearDescription.json?.group?.description === null,
+  patchClearDescription.json,
+);
+
+// Disponibilidades para verificar que sair remove apenas as do próprio usuário.
+await call(ownerCookie, 'PUT', `/api/groups/${managedCode}/availability`, {
+  slots: [{ dateStr: '2026-12-25' }],
+});
+await call(guestCookie, 'PUT', `/api/groups/${managedCode}/availability`, {
+  slots: [{ dateStr: '2026-12-25' }, { dateStr: '2026-12-26' }],
+});
+await call(inviteeCookie, 'PUT', `/api/groups/${managedCode}/availability`, {
+  slots: [{ dateStr: '2026-12-25' }, { dateStr: '2026-12-27' }],
+});
+
+const leaveAnon = await call(null, 'DELETE', `/api/groups/${managedId}/leave`);
+check('DELETE /api/groups/:groupId/leave sem sessão → 401', leaveAnon.status === 401, leaveAnon.json);
+
+const leaveOwner = await call(ownerCookie, 'DELETE', `/api/groups/${managedId}/leave`);
+check(
+  'DELETE /api/groups/:groupId/leave pelo criador → 400',
+  leaveOwner.status === 400,
+  leaveOwner.json,
+);
+
+const leaveNonMember = await call(linkerCookie, 'DELETE', `/api/groups/${managedId}/leave`);
+check(
+  'DELETE /api/groups/:groupId/leave por não-membro → 403',
+  leaveNonMember.status === 403,
+  leaveNonMember.json,
+);
+
+const left = await call(inviteeCookie, 'DELETE', `/api/groups/${managedId}/leave`);
+check(
+  'DELETE /api/groups/:groupId/leave por membro comum → 204',
+  left.status === 204,
+  left.json,
+);
+
+const inviteeMembershipAfterLeave = await prisma.groupMember.findUnique({
+  where: { groupId_userId: { groupId: managedId, userId: invitee.id } },
+});
+const inviteeAvailabilitiesAfterLeave = await prisma.availability.count({
+  where: { groupId: managedId, userId: invitee.id },
+});
+const ownerAvailabilitiesAfterLeave = await prisma.availability.count({
+  where: { groupId: managedId, userId: owner.id },
+});
+const guestAvailabilitiesAfterLeave = await prisma.availability.count({
+  where: { groupId: managedId, userId: guest.id },
+});
+check(
+  'Sair do grupo remove membership e disponibilidades do usuário, preservando grupo e demais membros',
+  inviteeMembershipAfterLeave === null &&
+    inviteeAvailabilitiesAfterLeave === 0 &&
+    ownerAvailabilitiesAfterLeave === 1 &&
+    guestAvailabilitiesAfterLeave === 2,
+  {
+    inviteeMembershipAfterLeave,
+    inviteeAvailabilitiesAfterLeave,
+    ownerAvailabilitiesAfterLeave,
+    guestAvailabilitiesAfterLeave,
+  },
+);
+
+const inviteeAfterLeave = await call(inviteeCookie, 'GET', `/api/groups/${managedCode}`);
+check(
+  'GET /api/groups/:code após sair → volta a ver a prévia anonimizada',
+  inviteeAfterLeave.status === 200 &&
+    inviteeAfterLeave.json?.preview === true &&
+    inviteeAfterLeave.json?.canJoin === true &&
+    previewLeakChecks(inviteeAfterLeave, restrictedForbidden),
+  inviteeAfterLeave.json,
+);
+
+const ownerAfterLeave = await call(ownerCookie, 'GET', `/api/groups/${managedCode}`);
+const memberIdsAfterLeave = (ownerAfterLeave.json?.members ?? []).map((m: any) => m.userId);
+const availabilityUserIdsAfterLeave = (ownerAfterLeave.json?.availabilities ?? []).map(
+  (a: any) => a.userId,
+);
+check(
+  'GET /api/groups/:code após saída → grupo permanece com 2 membros e sem dados do ex-membro',
+  ownerAfterLeave.status === 200 &&
+    ownerAfterLeave.json?.preview === undefined &&
+    memberIdsAfterLeave.length === 2 &&
+    memberIdsAfterLeave.includes(owner.id) &&
+    memberIdsAfterLeave.includes(guest.id) &&
+    !memberIdsAfterLeave.includes(invitee.id) &&
+    ownerAfterLeave.json?.availabilities?.length === 3 &&
+    availabilityUserIdsAfterLeave.every((id: string) => id !== invitee.id) &&
+    ownerAfterLeave.json?.match?.totalMembers === 2,
+  ownerAfterLeave.json,
+);
+
+const inviteeMyAfterLeave = await call(inviteeCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my após sair → grupo não aparece mais nos ativos',
+  (inviteeMyAfterLeave.json?.groups ?? []).every((item: any) => item.id !== managedId),
+  inviteeMyAfterLeave.json,
+);
+
+const leaveAgain = await call(inviteeCookie, 'DELETE', `/api/groups/${managedId}/leave`);
+check(
+  'DELETE /api/groups/:groupId/leave novamente → 403 (não é mais membro)',
+  leaveAgain.status === 403,
+  leaveAgain.json,
+);
+
+// Grupo restrito dedicado para exclusão (com membro, disponibilidade e convite pendente).
+const deleteCreated = await call(ownerCookie, 'POST', '/api/groups', {
+  title: 'Grupo para excluir',
+  mode: 'DAY',
+  matchRule: 'MAJORITY',
+  creatorOnlyInvite: true,
+});
+const deleteId: string = deleteCreated.json?.group?.id ?? '';
+const deleteCode: string = deleteCreated.json?.group?.code ?? '';
+const deleteInvitesPath = `/api/groups/${deleteId}/invites`;
+const deleteGuestInvite = await call(ownerCookie, 'POST', deleteInvitesPath, {
+  email: guest.email,
+});
+const deleteGuestInviteId: string = deleteGuestInvite.json?.invite?.id ?? '';
+await call(guestCookie, 'POST', `/api/invites/${deleteGuestInviteId}/accept`);
+const deleteLinkerInvite = await call(ownerCookie, 'POST', deleteInvitesPath, {
+  email: linker.email,
+});
+const deleteLinkerInviteId: string = deleteLinkerInvite.json?.invite?.id ?? '';
+check(
+  'Preparação do grupo para exclusão → grupo restrito com membro e convite pendente',
+  deleteCreated.status === 201 &&
+    deleteId.length > 0 &&
+    deleteGuestInvite.status === 201 &&
+    deleteLinkerInvite.status === 201 &&
+    deleteLinkerInviteId.length > 0,
+  { deleteCreated: deleteCreated.json, deleteGuestInvite: deleteGuestInvite.json, deleteLinkerInvite: deleteLinkerInvite.json },
+);
+await call(ownerCookie, 'PUT', `/api/groups/${deleteCode}/availability`, {
+  slots: [{ dateStr: '2026-12-25' }],
+});
+await call(guestCookie, 'PUT', `/api/groups/${deleteCode}/availability`, {
+  slots: [{ dateStr: '2026-12-25' }],
+});
+
+const deleteAnon = await call(null, 'DELETE', `/api/groups/${deleteId}`);
+check('DELETE /api/groups/:groupId sem sessão → 401', deleteAnon.status === 401, deleteAnon.json);
+
+const deleteByMember = await call(guestCookie, 'DELETE', `/api/groups/${deleteId}`);
+check(
+  'DELETE /api/groups/:groupId por membro comum → 403',
+  deleteByMember.status === 403,
+  deleteByMember.json,
+);
+
+const deleteByNonMember = await call(linkerCookie, 'DELETE', `/api/groups/${deleteId}`);
+check(
+  'DELETE /api/groups/:groupId por não-membro → 403',
+  deleteByNonMember.status === 403,
+  deleteByNonMember.json,
+);
+
+const deleteMissing = await call(ownerCookie, 'DELETE', '/api/groups/grupo-inexistente');
+check(
+  'DELETE /api/groups/:groupId inexistente → 404',
+  deleteMissing.status === 404,
+  deleteMissing.json,
+);
+
+const deleteStillThere = await call(ownerCookie, 'GET', `/api/groups/${deleteCode}`);
+check(
+  'Grupo permanece intacto após tentativas negadas de exclusão',
+  deleteStillThere.status === 200 &&
+    deleteStillThere.json?.preview === undefined &&
+    deleteStillThere.json?.members?.length === 2 &&
+    deleteStillThere.json?.availabilities?.length === 2,
+  deleteStillThere.json,
+);
+
+const deleted = await call(ownerCookie, 'DELETE', `/api/groups/${deleteId}`);
+check('DELETE /api/groups/:groupId pelo criador → 204', deleted.status === 204, deleted.json);
+
+const getDeleted = await call(ownerCookie, 'GET', `/api/groups/${deleteCode}`);
+check(
+  'GET /api/groups/:code após exclusão → 404',
+  getDeleted.status === 404,
+  getDeleted.json,
+);
+
+const deletedGroupRows = await prisma.group.count({ where: { id: deleteId } });
+const deletedMemberRows = await prisma.groupMember.count({ where: { groupId: deleteId } });
+const deletedAvailabilityRows = await prisma.availability.count({ where: { groupId: deleteId } });
+const deletedInviteRows = await prisma.groupInvite.count({ where: { groupId: deleteId } });
+check(
+  'Exclusão remove grupo, membros, disponibilidades e convites (cascata/transação)',
+  deletedGroupRows === 0 &&
+    deletedMemberRows === 0 &&
+    deletedAvailabilityRows === 0 &&
+    deletedInviteRows === 0,
+  { deletedGroupRows, deletedMemberRows, deletedAvailabilityRows, deletedInviteRows },
+);
+
+const guestMyAfterDelete = await call(guestCookie, 'GET', myGroupsPath);
+const linkerMyAfterGroupDelete = await call(linkerCookie, 'GET', myGroupsPath);
+check(
+  'GET /api/groups/my após exclusão → grupo some dos ativos e o convite pendente some',
+  (guestMyAfterDelete.json?.groups ?? []).every((item: any) => item.id !== deleteId) &&
+    (linkerMyAfterGroupDelete.json?.pendingInvites ?? []).every(
+      (item: any) => item.inviteId !== deleteLinkerInviteId && item.groupId !== deleteId,
+    ),
+  { guest: guestMyAfterDelete.json, linker: linkerMyAfterGroupDelete.json },
+);
+
+const deleteAgain = await call(ownerCookie, 'DELETE', `/api/groups/${deleteId}`);
+check(
+  'DELETE /api/groups/:groupId novamente → 404',
+  deleteAgain.status === 404,
+  deleteAgain.json,
+);
+
 // Limpeza dos dados de teste (cascade remove membros, disponibilidades e convites).
 await prisma.group.deleteMany({
   where: { ownerId: { in: [owner.id, guest.id, invitee.id, linker.id] } },

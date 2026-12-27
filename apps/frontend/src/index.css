@@ -71,6 +71,22 @@ body {
   flex-wrap: wrap;
 }
 
+.group-description {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.group-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: -4px 0 16px;
+}
+
 .user {
   display: flex;
   align-items: center;
@@ -182,13 +198,25 @@ body {
 }
 
 input,
-select {
+select,
+textarea {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
   font: inherit;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.field-hint {
+  align-self: flex-end;
+  font-size: 0.72rem;
+  color: var(--muted);
 }
 
 .check {
@@ -260,6 +288,11 @@ select {
   background: var(--wa);
 }
 
+.button.danger {
+  background: var(--danger);
+  color: #1b0d0d;
+}
+
 .ghost {
   background: transparent;
   border: 1px solid var(--border);
@@ -273,6 +306,16 @@ select {
 .ghost:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.ghost.danger {
+  color: var(--danger);
+  border-color: rgba(255, 108, 108, 0.45);
+}
+
+.ghost.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: rgba(255, 108, 108, 0.08);
 }
 
 .icon-btn {
@@ -388,6 +431,20 @@ a.button {
   gap: 8px;
   justify-content: flex-end;
   margin-top: 4px;
+}
+
+.confirm-message {
+  margin-bottom: 16px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.confirm-message p {
+  margin: 0;
+}
+
+.modal .error {
+  margin: 0 0 12px;
 }
 
 /* ---------- membros ---------- */

@@ -45,6 +45,15 @@ export const createGroupSchema = z
     message: 'slotStartHour deve ser menor que slotEndHour',
   });
 
+export const updateGroupSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Título obrigatório').max(120).optional(),
+    description: z.string().trim().max(500, 'Descrição muito longa').nullable().optional(),
+  })
+  .refine((input) => input.title !== undefined || input.description !== undefined, {
+    message: 'Informe ao menos um campo para atualizar',
+  });
+
 export const joinGroupSchema = z.object({
   code: groupCodeSchema,
 });
@@ -68,6 +77,10 @@ export const groupIdParamSchema = z.object({
   id: z.string().trim().min(1, 'Grupo inválido'),
 });
 
+export const groupIdPathParamSchema = z.object({
+  groupId: z.string().trim().min(1, 'Grupo inválido'),
+});
+
 export const groupInviteParamsSchema = z.object({
   id: z.string().trim().min(1, 'Grupo inválido'),
   inviteId: z.string().trim().min(1, 'Convite inválido'),
@@ -82,4 +95,5 @@ export const createInviteSchema = z.object({
 });
 
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;
 export type SlotInput = z.infer<typeof slotSchema>;
