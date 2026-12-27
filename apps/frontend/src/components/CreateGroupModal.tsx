@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { addDays, todayStr } from '../lib/calendar';
 import { pad2 } from '../lib/format';
-import type { Group, GroupMode, MatchRule } from '../types';
+import { ITEM_APPROVAL_OPTIONS, itemApprovalDescription } from '../lib/itemApproval';
+import type { Group, GroupMode, ItemApprovalMode, MatchRule } from '../types';
 
 interface CreateGroupModalProps {
   onClose: () => void;
@@ -14,6 +15,9 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
   const [mode, setMode] = useState<GroupMode>('DAY');
   const [matchRule, setMatchRule] = useState<MatchRule>('MAJORITY');
   const [creatorOnlyInvite, setCreatorOnlyInvite] = useState(false);
+  const [itemApprovalMode, setItemApprovalMode] = useState<ItemApprovalMode>(
+    'CREATOR_OR_MAJORITY',
+  );
   const [useRange, setUseRange] = useState(false);
   const [startDate, setStartDate] = useState(() => todayStr());
   const [endDate, setEndDate] = useState(() => addDays(todayStr(), 14));
@@ -59,6 +63,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
         startDate: useRange ? startDate : null,
         endDate: useRange ? endDate : null,
         creatorOnlyInvite,
+        itemApprovalMode,
         ...(mode === 'DAY_TIME' ? { slotStartHour: startHour, slotEndHour: endHour } : {}),
       });
       onCreated(group);
@@ -175,6 +180,23 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
               </label>
             </div>
           </div>
+
+          <label>
+            Aprovação de itens sugeridos
+            <select
+              value={itemApprovalMode}
+              onChange={(event) => setItemApprovalMode(event.target.value as ItemApprovalMode)}
+            >
+              {ITEM_APPROVAL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted small-hint item-approval-hint">
+            {itemApprovalDescription(itemApprovalMode)}
+          </p>
 
           <label className="check">
             <input

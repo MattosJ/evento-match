@@ -4,6 +4,7 @@ import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditGroupModal } from '../components/EditGroupModal';
 import { GroupInvitesCard } from '../components/GroupInvitesCard';
+import { GroupItemsCard } from '../components/GroupItemsCard';
 import { MatchList } from '../components/MatchList';
 import { MyGroupsLink } from '../components/MyGroupsLink';
 import { api } from '../lib/api';
@@ -262,6 +263,16 @@ export function GroupPage() {
           details={details}
           meId={me.id}
           onSaved={(updated) => setView(updated)}
+        />
+      )}
+
+      {isMember && (
+        <GroupItemsCard
+          groupId={group.id}
+          meId={me.id}
+          isOwner={isOwner}
+          itemApprovalMode={group.itemApprovalMode}
+          membersCount={members.length}
         />
       )}
 

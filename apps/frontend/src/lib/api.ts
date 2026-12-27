@@ -1,9 +1,13 @@
 import type {
+  EventItem,
+  EventItemsData,
+  EventItemStatus,
   Group,
   GroupDetails,
   GroupInvite,
   GroupMode,
   GroupView,
+  ItemApprovalMode,
   MatchRule,
   MyGroupsData,
   User,
@@ -53,11 +57,19 @@ export interface CreateGroupPayload {
   slotEndHour?: number;
   /** True = somente o criador convida por e-mail Google (padrão false). */
   creatorOnlyInvite: boolean;
+  /** Regra de aprovação das sugestões da lista colaborativa. */
+  itemApprovalMode: ItemApprovalMode;
 }
 
 export interface UpdateGroupPayload {
   title?: string;
   description?: string | null;
+  itemApprovalMode?: ItemApprovalMode;
+}
+
+export interface CreateEventItemPayload {
+  name: string;
+  quantity?: string | null;
 }
 
 export interface SlotPayload {
@@ -146,6 +158,50 @@ export const api = {
 
   acceptInvite(inviteId: string): Promise<{ invite: GroupInvite }> {
     return request(`/api/invites/${encodeURIComponent(inviteId)}/accept`, { method: 'POST' });
+  },
+
+  /** Lista colaborativa "O que levar" com status/contagem de votos calculados. */
+  fetchGroupItems(groupId: string): Promise<EventItemsData> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}/items`);
+  },
+
+  createGroupItem(groupId: string, payload: CreateEventItemPayload): Promise<{ item: EventItem }> {
+    return request(`/api/groups/${encodeURIComponent(groupId)}/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleGroupItemVote(groupId: string, itemId: string): Promise<{ item: EventItem }> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}/vote`,
+      { method: 'POST' },
+    );
+  },
+
+  decideGroupItem(
+    groupId: string,
+    itemId: string,
+    decision: Extract<EventItemStatus, 'APPROVED' | 'REJECTED'>,
+  ): Promise<{ item: EventItem }> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}/decision`,
+      { method: 'PATCH', body: JSON.stringify({ decision }) },
+    );
+  },
+
+  toggleGroupItemAssignment(groupId: string, itemId: string): Promise<{ item: EventItem }> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}/assign`,
+      { method: 'PATCH' },
+    );
+  },
+
+  deleteGroupItem(groupId: string, itemId: string): Promise<void> {
+    return request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+    );
   },
 
   declineInvite(inviteId: string): Promise<{ invite: GroupInvite }> {

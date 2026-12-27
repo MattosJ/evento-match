@@ -1,6 +1,8 @@
 export type GroupMode = 'DAY' | 'DAY_TIME';
 export type MatchRule = 'ALL' | 'MAJORITY';
 export type GroupStatus = 'OPEN' | 'CONFIRMED';
+export type ItemApprovalMode = 'CREATOR_ONLY' | 'CREATOR_OR_MAJORITY' | 'MAJORITY_ONLY';
+export type EventItemStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface User {
   id: string;
@@ -24,6 +26,8 @@ export interface Group {
   status: GroupStatus;
   /** Quando true, apenas o criador pode convidar pessoas por e-mail Google. */
   creatorOnlyInvite: boolean;
+  /** Regra de aprovação das sugestões da lista colaborativa "O que levar". */
+  itemApprovalMode: ItemApprovalMode;
   /** "YYYY-MM-DD" ou "YYYY-MM-DDTHH:mm" */
   confirmedSlot: string | null;
   owner: { id: string; name: string; avatarUrl: string | null };
@@ -140,4 +144,34 @@ export interface MyGroup extends Group {
   matchStatus: GroupMatchStatus;
   topSlot: GroupTopSlot | null;
   updatedAt: string;
+}
+
+export interface EventItemUser {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+/** Item da lista colaborativa "O que levar". */
+export interface EventItem {
+  id: string;
+  groupId: string;
+  name: string;
+  quantity: string | null;
+  createdAt: string;
+  createdById: string;
+  createdBy: EventItemUser;
+  isCreatorPrelist: boolean;
+  creatorStatus: EventItemStatus;
+  assignedToId: string | null;
+  assignedTo: EventItemUser | null;
+  effectiveStatus: EventItemStatus;
+  validVotesCount: number;
+  requiredVotes: number;
+  hasUserVoted: boolean;
+}
+
+export interface EventItemsData {
+  itemApprovalMode: ItemApprovalMode;
+  items: EventItem[];
 }

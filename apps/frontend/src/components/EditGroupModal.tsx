@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import type { Group } from '../types';
+import { ITEM_APPROVAL_OPTIONS, itemApprovalDescription } from '../lib/itemApproval';
+import type { Group, ItemApprovalMode } from '../types';
 
 interface EditGroupModalProps {
   group: Group;
@@ -12,6 +13,9 @@ interface EditGroupModalProps {
 export function EditGroupModal({ group, onClose, onSaved }: EditGroupModalProps) {
   const [title, setTitle] = useState(group.title);
   const [description, setDescription] = useState(group.description ?? '');
+  const [itemApprovalMode, setItemApprovalMode] = useState<ItemApprovalMode>(
+    group.itemApprovalMode,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,6 +42,7 @@ export function EditGroupModal({ group, onClose, onSaved }: EditGroupModalProps)
       const { group: updated } = await api.updateGroup(group.id, {
         title: cleanTitle,
         description: cleanDescription.length === 0 ? null : cleanDescription,
+        itemApprovalMode,
       });
       onSaved(updated);
     } catch (err) {
@@ -91,6 +96,24 @@ export function EditGroupModal({ group, onClose, onSaved }: EditGroupModalProps)
             />
             <span className="field-hint">{description.trim().length}/500</span>
           </label>
+
+          <label>
+            Aprovação de itens sugeridos
+            <select
+              value={itemApprovalMode}
+              onChange={(event) => setItemApprovalMode(event.target.value as ItemApprovalMode)}
+            >
+              {ITEM_APPROVAL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted small-hint item-approval-hint">
+            {itemApprovalDescription(itemApprovalMode)} Alterações na regra recalculam
+            automaticamente as sugestões existentes.
+          </p>
 
           {error !== null && <p className="error">{error}</p>}
 
