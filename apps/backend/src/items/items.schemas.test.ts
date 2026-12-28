@@ -22,4 +22,13 @@ describe('schemas de itens rejeitam campos desconhecidos (F-10)', () => {
       itemDecisionSchema.parse({ decision: 'APPROVED', campoExtra: true }),
     ).toThrow();
   });
+
+  it('aceita quantidade combinando unidades e respeita o limite de 80 caracteres', () => {
+    expect(
+      createEventItemSchema.parse({ name: 'Carvão', quantity: '2 kg + 500 g' }),
+    ).toMatchObject({ quantity: '2 kg + 500 g' });
+    expect(() =>
+      createEventItemSchema.parse({ name: 'Carvão', quantity: 'x'.repeat(81) }),
+    ).toThrow();
+  });
 });

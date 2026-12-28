@@ -18,6 +18,7 @@ import {
   whatsappUrl,
 } from '../lib/share';
 import type {
+  EventItem,
   Group,
   GroupDetails,
   GroupMode,
@@ -42,6 +43,7 @@ export function GroupPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [shareItems, setShareItems] = useState<EventItem[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +60,33 @@ export function GroupPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const confirmedGroupId =
+    view !== null &&
+    !('preview' in view) &&
+    (view.group.status === 'CONFIRMED' || view.group.confirmedSlot !== null)
+      ? view.group.id
+      : null;
+
+  // Busca a lista oficial para incluir itens e responsáveis na mensagem do WhatsApp.
+  useEffect(() => {
+    if (confirmedGroupId === null) {
+      setShareItems([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .fetchGroupItems(confirmedGroupId)
+      .then((data) => {
+        if (!cancelled) setShareItems(data.items);
+      })
+      .catch(() => {
+        if (!cancelled) setShareItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmedGroupId]);
 
   async function handleJoin(): Promise<void> {
     // Sem sessão: guarda o código e volta para este grupo após o login Google.
@@ -123,7 +152,7 @@ export function GroupPage() {
   const isMember = members.some((member) => member.userId === me.id);
   const isOwner = group.owner.id === me.id;
   const respondedIds = new Set(details.availabilities.map((a) => a.userId));
-  const confirmed = group.status === 'CONFIRMED';
+  const confirmed = group.status === 'CONFIRMED' || group.confirmedSlot !== null;
 
   async function handleCopy(): Promise<void> {
     const ok = await copyToClipboard(groupLink(group));
@@ -192,7 +221,7 @@ export function GroupPage() {
           </div>
           <a
             className="button wa"
-            href={whatsappUrl(resultMessage(group))}
+            href={whatsappUrl(resultMessage(group, shareItems))}
             target="_blank"
             rel="noreferrer"
           >
@@ -259,6 +288,7 @@ export function GroupPage() {
           isOwner={isOwner}
           itemApprovalMode={group.itemApprovalMode}
           membersCount={members.length}
+          confirmed={confirmed}
         />
       )}
 

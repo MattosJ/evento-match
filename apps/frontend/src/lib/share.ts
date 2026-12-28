@@ -1,4 +1,4 @@
-import type { Group } from '../types';
+import type { EventItem, Group } from '../types';
 import { formatConfirmedSlot } from './format';
 
 export function groupLink(group: Pick<Group, 'code'>): string {
@@ -15,16 +15,31 @@ export function inviteMessage(group: Group): string {
   ].join('\n');
 }
 
-export function resultMessage(group: Group): string {
+export function resultMessage(group: Group, items: EventItem[] = []): string {
   const what = group.mode === 'DAY_TIME' ? 'O dia/horário' : 'O dia';
   const when = group.confirmedSlot !== null ? formatConfirmedSlot(group.confirmedSlot) : null;
-  return [
+  const approvedItems = items.filter((item) => item.effectiveStatus === 'APPROVED');
+  const lines = [
     `✅ ${what} de "${group.title}" foi confirmado!`,
+    `Código do grupo: ${group.code}`,
     when !== null ? `Quando: ${when}` : '',
-    groupLink(group),
-  ]
-    .filter((line) => line.length > 0)
-    .join('\n');
+  ];
+
+  if (approvedItems.length > 0) {
+    lines.push('Itens para levar:');
+    for (const item of approvedItems) {
+      const quantity =
+        item.quantity !== null && item.quantity.trim().length > 0
+          ? ` — ${item.quantity.trim()}`
+          : '';
+      const responsible =
+        item.assignedTo !== null ? `Responsável: ${item.assignedTo.name}` : 'sem responsável';
+      lines.push(`• ${item.name}${quantity} — ${responsible}`);
+    }
+  }
+
+  lines.push(groupLink(group));
+  return lines.filter((line) => line.length > 0).join('\n');
 }
 
 export function whatsappUrl(text: string): string {

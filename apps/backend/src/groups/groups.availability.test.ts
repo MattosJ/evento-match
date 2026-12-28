@@ -62,8 +62,8 @@ function makeDetailsGroup(overrides: Record<string, unknown> = {}) {
       },
     ],
     availabilities: [
-      { userId: 'owner-1', dateStr: '2026-12-25', hourSlot: null },
-      { userId: 'ghost-3', dateStr: '2026-12-25', hourSlot: null },
+      { userId: 'owner-1', dateStr: '2099-12-25', hourSlot: null },
+      { userId: 'ghost-3', dateStr: '2099-12-25', hourSlot: null },
     ],
     ...overrides,
   });
@@ -104,7 +104,7 @@ describe('grupos: F-05 (disponibilidades órfãs e atomicidade)', () => {
     expect('availabilities' in view).toBe(true);
     if ('availabilities' in view) {
       expect(view.availabilities).toEqual([
-        { userId: 'owner-1', dateStr: '2026-12-25', hourSlot: null },
+        { userId: 'owner-1', dateStr: '2099-12-25', hourSlot: null },
       ]);
       expect(view.match.totalMembers).toBe(2);
       expect(view.match.slots[0]).toMatchObject({ count: 1, isMatch: false });
@@ -120,7 +120,7 @@ describe('grupos: F-05 (disponibilidades órfãs e atomicidade)', () => {
       .mockImplementationOnce(async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock));
 
     await replaceAvailability('member-1', 'ABC234', [
-      { dateStr: '2026-12-25', hourSlot: null },
+      { dateStr: '2099-12-25', hourSlot: null },
     ]);
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
@@ -135,7 +135,7 @@ describe('grupos: F-05 (disponibilidades órfãs e atomicidade)', () => {
         {
           groupId: 'group-1',
           userId: 'member-1',
-          dateStr: '2026-12-25',
+          dateStr: '2099-12-25',
           hourSlot: null,
         },
       ],
@@ -147,9 +147,69 @@ describe('grupos: F-05 (disponibilidades órfãs e atomicidade)', () => {
     txMock.groupMember.findUnique.mockResolvedValue(null);
 
     await expect(
-      replaceAvailability('ex-member', 'ABC234', [{ dateStr: '2026-12-25', hourSlot: null }]),
+      replaceAvailability('ex-member', 'ABC234', [{ dateStr: '2099-12-25', hourSlot: null }]),
     ).rejects.toBeInstanceOf(HttpError);
     expect(txMock.availability.createMany).not.toHaveBeenCalled();
+  });
+
+  it('rejeita disponibilidade em data anterior ao início ou posterior ao fim do grupo', async () => {
+    const group = makeGroup({
+      startDate: new Date('2099-06-10T00:00:00.000Z'),
+      endDate: new Date('2099-06-20T00:00:00.000Z'),
+    });
+    prismaMock.group.findUnique.mockResolvedValue(group);
+
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2099-06-09', hourSlot: null },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2099-06-21', hourSlot: null },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejeita disponibilidade em data já passada ou inválida', async () => {
+    prismaMock.group.findUnique.mockResolvedValue(makeGroup());
+
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2000-01-01', hourSlot: null },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2026-02-31', hourSlot: null },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejeita horário fora do intervalo configurado no grupo', async () => {
+    prismaMock.group.findUnique.mockResolvedValue(
+      makeGroup({
+        mode: 'DAY_TIME',
+        startDate: new Date('2099-06-10T00:00:00.000Z'),
+        endDate: new Date('2099-06-20T00:00:00.000Z'),
+        slotStartHour: 8,
+        slotEndHour: 22,
+      }),
+    );
+
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2099-06-15', hourSlot: '22:00' },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      replaceAvailability('member-1', 'ABC234', [
+        { dateStr: '2099-06-15', hourSlot: '07:00' },
+      ]),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
   it('usa transação Serializable com retry ao sair do grupo', async () => {

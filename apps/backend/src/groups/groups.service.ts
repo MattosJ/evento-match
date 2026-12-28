@@ -7,6 +7,12 @@ import {
 } from '../invites/invites.service';
 import { HttpError } from '../lib/http-error';
 import { prisma } from '../lib/prisma';
+import {
+  isSlotValidForRules,
+  todayUtcDateStr,
+  validateSlotRules,
+  type SlotRules,
+} from '../lib/slot-validation';
 import type { AuthUser } from '../middleware/require-auth';
 import { computeMatch, type MatchSlot } from '../match/compute-match';
 import type { CreateGroupInput, SlotInput, UpdateGroupInput } from './groups.schemas';
@@ -143,8 +149,14 @@ async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
     joinedAt: member.joinedAt.toISOString(),
   }));
   const memberIds = new Set(members.map((member) => member.userId));
+  const rules = toSlotRules(group);
+  // Slots legados fora da janela/vencidos não entram nos detalhes nem no ranking.
   const availabilities: AvailabilityDTO[] = group.availabilities
-    .filter((availability) => memberIds.has(availability.userId))
+    .filter(
+      (availability) =>
+        memberIds.has(availability.userId) &&
+        isSlotValidForRules(rules, availability.dateStr, availability.hourSlot),
+    )
     .map((availability) => ({
       userId: availability.userId,
       dateStr: availability.dateStr,
@@ -160,6 +172,7 @@ async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
       matchRule: group.matchRule,
       members: members.map((member) => ({ id: member.userId, name: member.name })),
       availabilities,
+      rules,
     }),
   };
 }
@@ -202,6 +215,10 @@ async function getGroupPreview(
       description: true,
       mode: true,
       matchRule: true,
+      startDate: true,
+      endDate: true,
+      slotStartHour: true,
+      slotEndHour: true,
       status: true,
       creatorOnlyInvite: true,
       members: { select: { userId: true } },
@@ -211,14 +228,18 @@ async function getGroupPreview(
   if (!group) throw new HttpError(404, 'Grupo não encontrado');
 
   const memberIds = new Set(group.members.map((member) => member.userId));
-  const availabilities = group.availabilities.filter((availability) =>
-    memberIds.has(availability.userId),
+  const rules = toSlotRules(group);
+  const availabilities = group.availabilities.filter(
+    (availability) =>
+      memberIds.has(availability.userId) &&
+      isSlotValidForRules(rules, availability.dateStr, availability.hourSlot),
   );
   const match = computeMatch({
     mode: group.mode,
     matchRule: group.matchRule,
     members: group.members.map((member) => ({ id: member.userId, name: '' })),
     availabilities,
+    rules,
   });
 
   let canJoin = !group.creatorOnlyInvite;
@@ -276,8 +297,11 @@ export async function getMyGroups(userId: string): Promise<MyGroupDTO[]> {
       name: member.user.name,
     }));
     const memberIds = new Set(members.map((member) => member.id));
-    const availabilities = group.availabilities.filter((availability) =>
-      memberIds.has(availability.userId),
+    const rules = toSlotRules(group);
+    const availabilities = group.availabilities.filter(
+      (availability) =>
+        memberIds.has(availability.userId) &&
+        isSlotValidForRules(rules, availability.dateStr, availability.hourSlot),
     );
 
     const match = computeMatch({
@@ -285,6 +309,7 @@ export async function getMyGroups(userId: string): Promise<MyGroupDTO[]> {
       matchRule: group.matchRule,
       members,
       availabilities,
+      rules,
     });
 
     const membersCount = members.length;
@@ -477,49 +502,38 @@ function generateCode(length = CODE_LENGTH): string {
   return code;
 }
 
+/** Regras de validação de slots derivadas do grupo (janela, grade e hoje). */
+function toSlotRules(
+  group: Pick<Group, 'mode' | 'startDate' | 'endDate' | 'slotStartHour' | 'slotEndHour'>,
+  today: string = todayUtcDateStr(),
+): SlotRules {
+  return {
+    mode: group.mode,
+    startDate: toDateStr(group.startDate),
+    endDate: toDateStr(group.endDate),
+    slotStartHour: group.slotStartHour,
+    slotEndHour: group.slotEndHour,
+    today,
+  };
+}
+
 /** Valida cada slot contra o modo/config do grupo e remove duplicados. */
 function normalizeSlots(
   group: Group,
   slots: SlotInput[],
 ): Array<{ dateStr: string; hourSlot: string | null }> {
   const unique = new Map<string, { dateStr: string; hourSlot: string | null }>();
+  const rules = toSlotRules(group);
 
   for (const slot of slots) {
-    let hourSlot: string | null = null;
-    if (group.mode === 'DAY_TIME') {
-      if (slot.hourSlot === null || slot.hourSlot === undefined) {
-        throw new HttpError(400, 'hourSlot é obrigatório no modo DAY_TIME');
-      }
-      hourSlot = slot.hourSlot;
-    } else if (slot.hourSlot !== null && slot.hourSlot !== undefined) {
-      throw new HttpError(400, 'hourSlot não deve ser informado no modo DAY');
-    }
+    const hourSlot = slot.hourSlot ?? null;
+    const error = validateSlotRules(rules, slot.dateStr, hourSlot);
+    if (error !== null) throw new HttpError(400, error);
 
-    validateSlotAgainstGroup(group, slot.dateStr, hourSlot);
     unique.set(`${slot.dateStr}T${hourSlot ?? ''}`, { dateStr: slot.dateStr, hourSlot });
   }
 
   return [...unique.values()];
-}
-
-function validateSlotAgainstGroup(group: Group, dateStr: string, hourSlot: string | null): void {
-  const startDate = toDateStr(group.startDate);
-  const endDate = toDateStr(group.endDate);
-  if (startDate !== null && dateStr < startDate) {
-    throw new HttpError(400, `Data ${dateStr} é anterior ao início do grupo`);
-  }
-  if (endDate !== null && dateStr > endDate) {
-    throw new HttpError(400, `Data ${dateStr} é posterior ao fim do grupo`);
-  }
-  if (hourSlot !== null) {
-    const hour = Number(hourSlot.slice(0, 2));
-    if (hour < group.slotStartHour || hour >= group.slotEndHour) {
-      throw new HttpError(
-        400,
-        `Horário ${hourSlot} fora do intervalo permitido (${group.slotStartHour}:00–${group.slotEndHour}:00)`,
-      );
-    }
-  }
 }
 
 function parseDateStr(dateStr: string): Date {

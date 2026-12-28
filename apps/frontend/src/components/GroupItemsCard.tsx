@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { ITEM_APPROVAL_LABELS, itemApprovalDescription } from '../lib/itemApproval';
+import {
+  ITEM_QUANTITY_UNITS,
+  MAX_ITEM_QUANTITY_PARTS,
+  hasInvalidQuantityPart,
+  serializeItemQuantity,
+  type ItemQuantityPart,
+} from '../lib/itemQuantity';
 import type { EventItem, ItemApprovalMode } from '../types';
 import { GroupItemsSkeleton } from './Skeleton';
 
@@ -10,6 +17,8 @@ interface GroupItemsCardProps {
   isOwner: boolean;
   itemApprovalMode: ItemApprovalMode;
   membersCount: number;
+  /** Evento confirmado: a lista oficial fica travada para novos itens. */
+  confirmed: boolean;
 }
 
 /** Lista colaborativa "O que levar" com status das sugestões recalculado pelo backend. */
@@ -19,14 +28,19 @@ export function GroupItemsCard({
   isOwner,
   itemApprovalMode,
   membersCount,
+  confirmed,
 }: GroupItemsCardProps) {
   const [items, setItems] = useState<EventItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState('');
+  const [quantityParts, setQuantityParts] = useState<ItemQuantityPart[]>([
+    { amount: '', unit: 'un' },
+  ]);
   const [adding, setAdding] = useState(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const locked = confirmed;
+  const quantityInvalid = hasInvalidQuantityPart(quantityParts);
 
   const loadItems = useCallback(async () => {
     try {
@@ -80,23 +94,44 @@ export function GroupItemsCard({
     }
   }
 
+  function updateQuantityPart(index: number, patch: Partial<ItemQuantityPart>): void {
+    setQuantityParts((current) =>
+      current.map((part, partIndex) =>
+        partIndex === index ? { ...part, ...patch } : part,
+      ),
+    );
+  }
+
+  function addQuantityPart(): void {
+    setQuantityParts((current) =>
+      current.length >= MAX_ITEM_QUANTITY_PARTS
+        ? current
+        : [...current, { amount: '', unit: 'un' }],
+    );
+  }
+
+  function removeQuantityPart(index: number): void {
+    setQuantityParts((current) =>
+      current.length <= 1 ? current : current.filter((_, partIndex) => partIndex !== index),
+    );
+  }
+
   async function handleAdd(event: FormEvent): Promise<void> {
     event.preventDefault();
     const cleanName = name.trim();
-    if (cleanName.length === 0) return;
+    if (locked || quantityInvalid || cleanName.length === 0) return;
 
     setAdding(true);
     setActionError(null);
     try {
-      const cleanQuantity = quantity.trim();
       const { item } = await api.createGroupItem(groupId, {
         name: cleanName,
-        quantity: cleanQuantity.length === 0 ? null : cleanQuantity,
+        quantity: serializeItemQuantity(quantityParts),
       });
       setItems((current) => (current === null ? current : [...current, item]));
       if (items === null) void loadItems();
       setName('');
-      setQuantity('');
+      setQuantityParts([{ amount: '', unit: 'un' }]);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Erro inesperado');
     } finally {
@@ -119,33 +154,96 @@ export function GroupItemsCard({
         {isOwner && ' Você pode alterar essa regra em “Editar grupo”.'}
       </p>
 
-      <form className="item-add-form" onSubmit={handleAdd}>
+      {locked && (
+        <p className="item-locked-notice" role="status">
+          Evento confirmado: a lista de itens está travada e não aceita novos itens.
+        </p>
+      )}
+
+      <form className={locked ? 'item-add-form is-locked' : 'item-add-form'} onSubmit={handleAdd}>
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={isOwner ? 'Ex.: Carvão' : 'Sugerir item (ex.: Gelo)'}
           maxLength={120}
           aria-label="Nome do item"
-          disabled={adding}
+          disabled={adding || locked}
         />
-        <input
-          className="item-qty-input"
-          value={quantity}
-          onChange={(event) => setQuantity(event.target.value)}
-          placeholder="Quantidade (opcional)"
-          maxLength={80}
-          aria-label="Quantidade"
-          disabled={adding}
-        />
+        <div className="item-qty-rows">
+          {quantityParts.map((part, index) => (
+            <div key={index} className="item-qty-row">
+              <input
+                className="item-qty-amount"
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                value={part.amount}
+                onChange={(event) => updateQuantityPart(index, { amount: event.target.value })}
+                placeholder="Qtd."
+                aria-label={
+                  quantityParts.length > 1 ? `Quantidade ${index + 1}` : 'Quantidade'
+                }
+                disabled={adding || locked}
+              />
+              <select
+                className="item-unit-select"
+                value={part.unit}
+                onChange={(event) =>
+                  updateQuantityPart(index, {
+                    unit: event.target.value as ItemQuantityPart['unit'],
+                  })
+                }
+                aria-label={quantityParts.length > 1 ? `Unidade ${index + 1}` : 'Unidade'}
+                disabled={adding || locked}
+              >
+                {ITEM_QUANTITY_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+              {quantityParts.length > 1 && (
+                <button
+                  type="button"
+                  className="ghost small-ghost item-qty-remove"
+                  onClick={() => removeQuantityPart(index)}
+                  disabled={adding || locked}
+                  aria-label={`Remover quantidade ${index + 1}`}
+                  title="Remover"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            className="ghost small-ghost item-add-unit"
+            onClick={addQuantityPart}
+            disabled={adding || locked || quantityParts.length >= MAX_ITEM_QUANTITY_PARTS}
+          >
+            + unidade
+          </button>
+        </div>
         <button
           type="submit"
           className="button small"
-          disabled={adding || name.trim().length === 0}
+          disabled={adding || locked || name.trim().length === 0 || quantityInvalid}
         >
           {adding ? 'Adicionando…' : isOwner ? 'Adicionar à lista' : 'Sugerir item'}
         </button>
       </form>
-      <p className="muted small-hint item-add-hint">{addFormHint(isOwner, itemApprovalMode)}</p>
+      {!locked && (
+        <p className="muted small-hint item-add-hint">
+          {addFormHint(isOwner, itemApprovalMode)}
+        </p>
+      )}
+      {!locked && quantityInvalid && (
+        <p className="error small-hint item-qty-error">
+          Informe uma quantidade maior que zero em cada campo preenchido.
+        </p>
+      )}
 
       {loadError !== null && <p className="error">{loadError}</p>}
       {actionError !== null && <p className="error">{actionError}</p>}

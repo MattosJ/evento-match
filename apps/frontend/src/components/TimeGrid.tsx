@@ -34,7 +34,16 @@ export function TimeGrid({
   counts,
   onApply,
 }: TimeGridProps) {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(() => {
+    // Se a janela fixa começou no passado, abre na primeira página com datas válidas.
+    if (dateRange === null) return 0;
+    const today = todayStr();
+    if (dateRange.start >= today) return 0;
+    const firstAvailable = datesBetween(dateRange.start, dateRange.end).findIndex(
+      (date) => date >= today,
+    );
+    return firstAvailable <= 0 ? 0 : Math.floor(firstAvailable / 7);
+  });
   const [drag, setDrag] = useState<'add' | 'remove' | null>(null);
 
   // Encerra o drag mesmo se o mouse for solto fora da grade.
@@ -62,11 +71,17 @@ export function TimeGrid({
   const lastPage = pages !== null ? Math.max(pages.length - 1, 0) : null;
   const today = todayStr();
 
-  function isDisabled(dateStr: string): boolean {
-    return (minDate !== null && dateStr < minDate) || (maxDate !== null && dateStr > maxDate);
+  function isDisabled(dateStr: string, hour?: number): boolean {
+    return (
+      dateStr < today ||
+      (minDate !== null && dateStr < minDate) ||
+      (maxDate !== null && dateStr > maxDate) ||
+      (hour !== undefined && !hours.includes(hour))
+    );
   }
 
   function startDrag(dateStr: string, hour: number): void {
+    if (isDisabled(dateStr, hour)) return;
     const key = cellKey(dateStr, hour);
     const mode = selected.has(key) ? 'remove' : 'add';
     setDrag(mode);
@@ -74,7 +89,7 @@ export function TimeGrid({
   }
 
   function enterCell(dateStr: string, hour: number): void {
-    if (drag === null || isDisabled(dateStr)) return;
+    if (drag === null || isDisabled(dateStr, hour)) return;
     onApply([cellKey(dateStr, hour)], drag);
   }
 
@@ -127,7 +142,7 @@ export function TimeGrid({
             <div className="tg-hour">{pad2(hour)}:00</div>
             {dates.map((dateStr) => {
               const key = cellKey(dateStr, hour);
-              const disabled = isDisabled(dateStr);
+              const disabled = isDisabled(dateStr, hour);
               const count = counts.get(key) ?? 0;
               return (
                 <button

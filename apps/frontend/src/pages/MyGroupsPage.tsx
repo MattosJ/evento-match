@@ -6,7 +6,7 @@ import { MyGroupsSkeleton } from '../components/Skeleton';
 import { ApiError, api } from '../lib/api';
 import { MATCH_STATUS_LABEL, describeTopSlot, matchStatusBadgeClass } from '../lib/groupSummary';
 import { copyToClipboard, inviteMessage, resultMessage, whatsappUrl } from '../lib/share';
-import type { MyGroup, PendingInvite } from '../types';
+import type { EventItem, MyGroup, PendingInvite } from '../types';
 
 type PageState =
   | { status: 'loading' }
@@ -48,8 +48,18 @@ export function MyGroupsPage() {
 
   async function handleCopyWhatsApp(group: MyGroup): Promise<void> {
     setCopyError(null);
-    const message =
-      group.status === 'CONFIRMED' ? resultMessage(group) : inviteMessage(group);
+    let message: string;
+    if (group.status === 'CONFIRMED' || group.confirmedSlot !== null) {
+      let items: EventItem[] = [];
+      try {
+        items = (await api.fetchGroupItems(group.id)).items;
+      } catch {
+        // Mantém a mensagem sem a lista se não for possível buscar os itens.
+      }
+      message = resultMessage(group, items);
+    } else {
+      message = inviteMessage(group);
+    }
     const ok = await copyToClipboard(whatsappUrl(message));
     if (!ok) {
       setCopyError('Não foi possível copiar o link do WhatsApp.');

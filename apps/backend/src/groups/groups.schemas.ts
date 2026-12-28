@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { itemApprovalModeSchema } from '../items/items.schemas';
+import { isValidCalendarDate, MAX_DATE_STR, MIN_DATE_STR } from '../lib/slot-validation';
 
 /** E-mail normalizado (trim + lowercase) para convites por e-mail. */
 const inviteEmailSchema = z
@@ -9,24 +10,8 @@ const inviteEmailSchema = z
   .email('E-mail inválido')
   .max(254, 'E-mail muito longo');
 
-const MIN_DATE_STR = '1900-01-01';
-const MAX_DATE_STR = '2100-12-31';
 const MAX_GROUP_RANGE_DAYS = 400;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-function isValidCalendarDate(value: string): boolean {
-  const [yearRaw, monthRaw, dayRaw] = value.split('-');
-  const year = Number(yearRaw);
-  const month = Number(monthRaw);
-  const day = Number(dayRaw);
-  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
 
 /** Data em texto, no mesmo formato usado em Availability.dateStr. */
 const dateStrSchema = z

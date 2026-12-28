@@ -1,3 +1,11 @@
+import {
+  HOUR_SLOT_PATTERN,
+  isValidDateStr,
+  validateSlotRules,
+  type MatchSlotRules,
+  type SlotRules,
+} from '../lib/slot-validation';
+
 export type MatchMode = 'DAY' | 'DAY_TIME';
 export type MatchRule = 'ALL' | 'MAJORITY';
 
@@ -43,8 +51,14 @@ export function computeMatch(input: {
   matchRule: MatchRule;
   members: MatchMember[];
   availabilities: MatchAvailability[];
+  /**
+   * Regras opcionais do grupo (janela de datas, grade de horários e data de
+   * referência). Quando informadas, slots legados fora da janela ou vencidos
+   * são ignorados no ranking em vez de distorcer o resultado.
+   */
+  rules?: MatchSlotRules;
 }): MatchResult {
-  const { mode, matchRule, members, availabilities } = input;
+  const { mode, matchRule, members, availabilities, rules } = input;
   const totalMembers = members.length;
 
   const orderById = new Map(members.map((member, index) => [member.id, index] as const));
@@ -53,6 +67,7 @@ export function computeMatch(input: {
   for (const availability of availabilities) {
     // Defesa em profundidade: só considera disponibilidades de membros atuais.
     if (!orderById.has(availability.userId)) continue;
+    if (!isSlotAllowed(mode, rules, availability)) continue;
     const key = slotKey(mode, availability);
     if (key === null) continue;
 
@@ -98,4 +113,31 @@ export function computeMatch(input: {
 function slotKey(mode: MatchMode, availability: MatchAvailability): string | null {
   if (mode === 'DAY') return availability.dateStr;
   return availability.hourSlot === null ? null : `${availability.dateStr}T${availability.hourSlot}`;
+}
+
+function isSlotAllowed(
+  mode: MatchMode,
+  rules: MatchSlotRules | undefined,
+  availability: MatchAvailability,
+): boolean {
+  const { dateStr, hourSlot } = availability;
+  // Sempre descarta dados legados malformados.
+  if (!isValidDateStr(dateStr)) return false;
+  if (mode === 'DAY') {
+    if (hourSlot !== null) return false;
+  } else if (hourSlot === null || !HOUR_SLOT_PATTERN.test(hourSlot)) {
+    return false;
+  }
+
+  if (rules === undefined) return true;
+
+  const fullRules: SlotRules = {
+    mode,
+    startDate: rules.startDate ?? null,
+    endDate: rules.endDate ?? null,
+    slotStartHour: rules.slotStartHour ?? 0,
+    slotEndHour: rules.slotEndHour ?? 24,
+    today: rules.today,
+  };
+  return validateSlotRules(fullRules, dateStr, hourSlot) === null;
 }

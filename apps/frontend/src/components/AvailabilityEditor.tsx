@@ -2,6 +2,12 @@ import { useMemo, useState } from 'react';
 import { DayCalendar } from './DayCalendar';
 import { TimeGrid } from './TimeGrid';
 import { api } from '../lib/api';
+import {
+  availabilityKey,
+  hasSelectableDates,
+  isAvailabilityKeyValid,
+  isDateSelectable,
+} from '../lib/availability';
 import type { GroupDetails } from '../types';
 
 interface AvailabilityEditorProps {
@@ -13,32 +19,30 @@ interface AvailabilityEditorProps {
 export function AvailabilityEditor({ details, meId, onSaved }: AvailabilityEditorProps) {
   const { group } = details;
   const isDayTime = group.mode === 'DAY_TIME';
-  const [selected, setSelected] = useState<Set<string>>(() =>
-    new Set(
-      details.availabilities
-        .filter((availability) => availability.userId === meId)
-        .map((availability) =>
-          availability.hourSlot === null
-            ? availability.dateStr
-            : `${availability.dateStr}|${availability.hourSlot}`,
-        ),
-    ),
-  );
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const next = new Set<string>();
+    for (const availability of details.availabilities) {
+      if (availability.userId !== meId) continue;
+      const key = availabilityKey(availability.dateStr, availability.hourSlot);
+      // Ignora seleções legadas fora da janela/período ao montar o editor.
+      if (isAvailabilityKeyValid(key, group)) next.add(key);
+    }
+    return next;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canSelectAnyDate = hasSelectableDates(group);
 
   /** Qtde de pessoas por slot: "dateStr" (DAY) ou "dateStr|HH:00" (DAY_TIME). */
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const availability of details.availabilities) {
-      const key =
-        availability.hourSlot === null
-          ? availability.dateStr
-          : `${availability.dateStr}|${availability.hourSlot}`;
+      const key = availabilityKey(availability.dateStr, availability.hourSlot);
+      if (!isAvailabilityKeyValid(key, group)) continue;
       map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
-  }, [details.availabilities]);
+  }, [details.availabilities, group]);
 
   const hours = useMemo(() => {
     const list: number[] = [];
@@ -47,6 +51,7 @@ export function AvailabilityEditor({ details, meId, onSaved }: AvailabilityEdito
   }, [group.slotStartHour, group.slotEndHour]);
 
   function toggleDate(dateStr: string): void {
+    if (!isDateSelectable(dateStr, group)) return;
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(dateStr)) {
@@ -59,9 +64,11 @@ export function AvailabilityEditor({ details, meId, onSaved }: AvailabilityEdito
   }
 
   function applyKeys(keys: string[], mode: 'add' | 'remove'): void {
+    const validKeys = keys.filter((key) => isAvailabilityKeyValid(key, group));
+    if (validKeys.length === 0) return;
     setSelected((current) => {
       const next = new Set(current);
-      for (const key of keys) {
+      for (const key of validKeys) {
         if (mode === 'add') next.add(key);
         else next.delete(key);
       }
@@ -73,10 +80,12 @@ export function AvailabilityEditor({ details, meId, onSaved }: AvailabilityEdito
     setBusy(true);
     setError(null);
     try {
-      const slots = [...selected].map((key) => {
-        const [dateStr, hourSlot] = key.split('|');
-        return isDayTime ? { dateStr, hourSlot: hourSlot ?? null } : { dateStr };
-      });
+      const slots = [...selected]
+        .filter((key) => isAvailabilityKeyValid(key, group))
+        .map((key) => {
+          const [dateStr, hourSlot] = key.split('|');
+          return isDayTime ? { dateStr, hourSlot: hourSlot ?? null } : { dateStr };
+        });
       const updated = await api.saveAvailability(group.code, slots);
       onSaved(updated);
     } catch (err) {
@@ -98,6 +107,12 @@ export function AvailabilityEditor({ details, meId, onSaved }: AvailabilityEdito
           ? 'Clique e arraste na grade para marcar os horários · número = pessoas disponíveis'
           : 'Clique nos dias em que pode comparecer · número = pessoas disponíveis'}
       </p>
+
+      {!canSelectAnyDate && (
+        <p className="muted small-hint availability-closed-notice">
+          O período deste grupo já terminou; não há datas disponíveis para marcar.
+        </p>
+      )}
 
       {isDayTime ? (
         <TimeGrid

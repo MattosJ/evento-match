@@ -21,6 +21,8 @@ interface GroupContext {
   groupId: string;
   ownerId: string;
   itemApprovalMode: ItemApprovalMode;
+  status: 'OPEN' | 'CONFIRMED';
+  confirmedSlot: string | null;
   memberIds: Set<string>;
   userId: string;
 }
@@ -52,6 +54,12 @@ export async function createEventItem(
   input: CreateEventItemInput,
 ): Promise<EventItemDTO> {
   const ctx = await loadGroupContext(groupId, userId);
+  if (ctx.status === 'CONFIRMED' || ctx.confirmedSlot !== null) {
+    throw new HttpError(
+      409,
+      'O evento já foi confirmado; a lista de itens está travada e não aceita novos itens',
+    );
+  }
   const isCreatorPrelist = ctx.ownerId === userId;
 
   const itemId = await prisma.$transaction(async (tx) => {
@@ -273,6 +281,8 @@ async function loadGroupContext(groupId: string, userId: string): Promise<GroupC
       id: true,
       ownerId: true,
       itemApprovalMode: true,
+      status: true,
+      confirmedSlot: true,
       members: { select: { userId: true } },
     },
   });
@@ -285,6 +295,8 @@ async function loadGroupContext(groupId: string, userId: string): Promise<GroupC
     groupId: group.id,
     ownerId: group.ownerId,
     itemApprovalMode: group.itemApprovalMode,
+    status: group.status,
+    confirmedSlot: group.confirmedSlot,
     memberIds,
     userId,
   };

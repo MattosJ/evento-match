@@ -2403,3 +2403,60 @@ a.button {
     padding-inline: 16px;
   }
 }
+
+/* ---------- itens: quantidade com unidade, lista travada e disponibilidade ---------- */
+
+.item-qty-rows {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.item-add-form .item-qty-amount {
+  flex: 0 1 84px;
+  min-width: 64px;
+}
+
+.item-add-form .item-unit-select {
+  flex: 0 0 auto;
+  padding: 8px 6px;
+}
+
+.item-qty-remove {
+  padding-inline: 7px;
+  font-weight: 700;
+}
+
+.item-add-unit {
+  white-space: nowrap;
+}
+
+.item-add-form input:disabled,
+.item-add-form select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.item-locked-notice,
+.availability-closed-notice {
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.item-qty-error {
+  margin: 4px 0 10px;
+}

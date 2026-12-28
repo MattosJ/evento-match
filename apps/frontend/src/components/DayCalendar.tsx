@@ -18,11 +18,12 @@ function cx(...parts: Array<string | false>): string {
 }
 
 export function DayCalendar({ selected, onToggle, minDate, maxDate, counts }: DayCalendarProps) {
+  const today = todayStr();
   const [view, setView] = useState(() => {
-    const base = parseDateStr(minDate ?? todayStr());
+    // Se a janela começou no passado, abre no mês atual (ou no início, se futuro).
+    const base = parseDateStr(minDate !== null && minDate > today ? minDate : today);
     return { year: base.getFullYear(), month: base.getMonth() };
   });
-  const today = todayStr();
 
   const weeks = useMemo(() => monthMatrix(view.year, view.month), [view]);
 
@@ -34,7 +35,11 @@ export function DayCalendar({ selected, onToggle, minDate, maxDate, counts }: Da
   }
 
   function isDisabled(dateStr: string): boolean {
-    return (minDate !== null && dateStr < minDate) || (maxDate !== null && dateStr > maxDate);
+    return (
+      dateStr < today ||
+      (minDate !== null && dateStr < minDate) ||
+      (maxDate !== null && dateStr > maxDate)
+    );
   }
 
   return (
@@ -69,7 +74,9 @@ export function DayCalendar({ selected, onToggle, minDate, maxDate, counts }: Da
                 isDisabled(dateStr) && 'disabled',
               )}
               disabled={isDisabled(dateStr)}
-              onClick={() => onToggle(dateStr)}
+              onClick={() => {
+                if (!isDisabled(dateStr)) onToggle(dateStr);
+              }}
             >
               {parseDateStr(dateStr).getDate()}
               {(counts.get(dateStr) ?? 0) > 0 && (
