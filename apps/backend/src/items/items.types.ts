@@ -2,7 +2,7 @@ export type ItemApprovalMode = 'CREATOR_ONLY' | 'CREATOR_OR_MAJORITY' | 'MAJORIT
 
 export type ItemEffectiveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export interface ItemUserDTO {
+interface ItemUserDTO {
   id: string;
   name: string;
   avatarUrl: string | null;

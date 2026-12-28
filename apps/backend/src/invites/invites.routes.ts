@@ -15,6 +15,6 @@ invitesRouter.post('/:inviteId/accept', requireAuth, async (req, res) => {
 /** Recusa um convite pendente do e-mail da conta autenticada. */
 invitesRouter.post('/:inviteId/decline', requireAuth, async (req, res) => {
   const { inviteId } = inviteIdParamSchema.parse(req.params);
-  const invite = await declineInvite(req.user.id, req.user.email, inviteId);
+  const invite = await declineInvite(req.user.email, inviteId);
   res.json({ invite });
 });

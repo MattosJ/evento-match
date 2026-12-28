@@ -1,7 +1,7 @@
 import type { ItemApprovalMode } from '../items/items.types';
 import type { MatchResult } from '../match/compute-match';
 
-export interface UserDTO {
+interface UserDTO {
   id: string;
   name: string;
   avatarUrl: string | null;
@@ -77,7 +77,7 @@ export interface MyGroupDTO extends GroupDTO {
 }
 
 /** Metadados públicos do grupo (sem criador, membros ou contagens). */
-export interface GroupPreviewMetadataDTO {
+interface GroupPreviewMetadataDTO {
   id: string;
   name: string;
   description: string | null;
@@ -88,7 +88,7 @@ export interface GroupPreviewMetadataDTO {
   creatorOnlyInvite: boolean;
 }
 
-export interface GroupPreviewSlotDTO {
+interface GroupPreviewSlotDTO {
   rank: number;
   /** YYYY-MM-DD */
   date: string;
@@ -110,7 +110,7 @@ export interface GroupPreviewDTO {
 
 export type GroupViewDTO = GroupDetailsDTO | GroupPreviewDTO;
 
-export type GroupInviteStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
+type GroupInviteStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
 
 /** Convite por e-mail de um grupo restrito (visão do criador). */
 export interface GroupInviteDTO {
@@ -134,9 +134,4 @@ export interface PendingInviteDTO {
   mode: 'DAY' | 'DAY_TIME';
   matchRule: 'ALL' | 'MAJORITY';
   ownerName: string;
-}
-
-export interface MyGroupsResponseDTO {
-  groups: MyGroupDTO[];
-  pendingInvites: PendingInviteDTO[];
 }

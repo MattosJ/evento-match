@@ -1,6 +1,6 @@
 export type GroupMode = 'DAY' | 'DAY_TIME';
 export type MatchRule = 'ALL' | 'MAJORITY';
-export type GroupStatus = 'OPEN' | 'CONFIRMED';
+type GroupStatus = 'OPEN' | 'CONFIRMED';
 export type ItemApprovalMode = 'CREATOR_ONLY' | 'CREATOR_OR_MAJORITY' | 'MAJORITY_ONLY';
 export type EventItemStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -34,14 +34,14 @@ export interface Group {
   createdAt: string;
 }
 
-export interface GroupMember {
+interface GroupMember {
   userId: string;
   name: string;
   avatarUrl: string | null;
   joinedAt: string;
 }
 
-export interface Availability {
+interface Availability {
   userId: string;
   dateStr: string;
   hourSlot: string | null;
@@ -56,7 +56,7 @@ export interface MatchSlot {
   isMatch: boolean;
 }
 
-export interface MatchResult {
+interface MatchResult {
   totalMembers: number;
   slots: MatchSlot[];
 }
@@ -68,7 +68,7 @@ export interface GroupDetails {
   match: MatchResult;
 }
 
-export interface GroupPreviewMetadata {
+interface GroupPreviewMetadata {
   id: string;
   name: string;
   description: string | null;
@@ -79,7 +79,7 @@ export interface GroupPreviewMetadata {
   creatorOnlyInvite: boolean;
 }
 
-export interface GroupPreviewSlot {
+interface GroupPreviewSlot {
   rank: number;
   /** YYYY-MM-DD */
   date: string;
@@ -125,10 +125,10 @@ export interface MyGroupsData {
   pendingInvites: PendingInvite[];
 }
 
-export type GroupRole = 'owner' | 'member';
+type GroupRole = 'owner' | 'member';
 export type GroupMatchStatus = 'matched' | 'partial' | 'pending';
 
-export interface GroupTopSlot {
+interface GroupTopSlot {
   dateStr: string;
   hourSlot: string | null;
   count: number;
@@ -146,7 +146,7 @@ export interface MyGroup extends Group {
   updatedAt: string;
 }
 
-export interface EventItemUser {
+interface EventItemUser {
   id: string;
   name: string;
   avatarUrl: string | null;

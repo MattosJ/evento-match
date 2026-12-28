@@ -1,6 +1,6 @@
 import type { ItemApprovalMode } from '../types';
 
-export interface ItemApprovalOption {
+interface ItemApprovalOption {
   value: ItemApprovalMode;
   label: string;
   description: string;

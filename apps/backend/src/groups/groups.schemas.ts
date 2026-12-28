@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { itemApprovalModeSchema } from '../items/items.schemas';
 
 /** E-mail normalizado (trim + lowercase) para convites por e-mail. */
-export const inviteEmailSchema = z
+const inviteEmailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -10,17 +10,17 @@ export const inviteEmailSchema = z
   .max(254, 'E-mail muito longo');
 
 /** Data em texto, no mesmo formato usado em Availability.dateStr. */
-export const dateStrSchema = z
+const dateStrSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve estar no formato YYYY-MM-DD');
 
 /** Slot de horário, ex.: "19:00". */
-export const hourSlotSchema = z
+const hourSlotSchema = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Horário deve estar no formato HH:mm');
 
 /** Código curto do grupo, normalizado para maiúsculas. */
-export const groupCodeSchema = z
+const groupCodeSchema = z
   .string()
   .trim()
   .min(4, 'Código muito curto')
@@ -67,7 +67,7 @@ export const joinGroupSchema = z.object({
   code: groupCodeSchema,
 });
 
-export const slotSchema = z.object({
+const slotSchema = z.object({
   dateStr: dateStrSchema,
   hourSlot: hourSlotSchema.nullish(),
 });

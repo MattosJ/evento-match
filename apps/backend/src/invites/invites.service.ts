@@ -182,7 +182,6 @@ export async function acceptInvite(
 }
 
 export async function declineInvite(
-  userId: string,
   userEmail: string,
   inviteId: string,
 ): Promise<GroupInviteDTO> {

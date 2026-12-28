@@ -102,7 +102,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
             />
           </label>
 
-          <div className="field">
+          <div>
             <span className="field-label">Modo</span>
             <div className="segmented">
               <button
@@ -122,7 +122,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
             </div>
           </div>
 
-          <div className="field">
+          <div>
             <span className="field-label">Regra de match</span>
             <div className="segmented">
               <button
@@ -147,7 +147,7 @@ export function CreateGroupModal({ onClose, onCreated }: CreateGroupModalProps) 
             </p>
           </div>
 
-          <div className="field">
+          <div>
             <span className="field-label">Só o criador convida</span>
             <div className="choice-cards" role="radiogroup" aria-label="Só o criador convida">
               <label className={creatorOnlyInvite ? 'choice-card' : 'choice-card active'}>

@@ -38,7 +38,7 @@ export function DayCalendar({ selected, onToggle, minDate, maxDate, counts }: Da
   }
 
   return (
-    <div className="calendar">
+    <div>
       <div className="grid-nav">
         <button type="button" className="ghost" onClick={() => move(-1)} aria-label="Mês anterior">
           ←
@@ -57,7 +57,7 @@ export function DayCalendar({ selected, onToggle, minDate, maxDate, counts }: Da
         ))}
         {weeks.flat().map((dateStr, index) =>
           dateStr === null ? (
-            <div key={`empty-${index}`} className="cal-day empty" />
+            <div key={`empty-${index}`} className="cal-day" />
           ) : (
             <button
               key={dateStr}

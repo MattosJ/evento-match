@@ -86,7 +86,7 @@ export function TimeGrid({
   }
 
   return (
-    <div className="time-grid-wrap">
+    <div>
       <div className="grid-nav">
         <button
           type="button"

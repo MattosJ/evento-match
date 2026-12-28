@@ -122,7 +122,7 @@ export async function joinGroup(
 
 /* -------------------------- detalhes + match -------------------------- */
 
-export async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
+async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
   const group = await prisma.group.findUnique({
     where: { code },
     include: {
@@ -186,7 +186,7 @@ export async function getGroupView(
  * Busca apenas o necessário para montar o ranking e devolve somente
  * rank + data/horário: nunca inclui membros, nomes, contagens ou votos.
  */
-export async function getGroupPreview(
+async function getGroupPreview(
   code: string,
   userEmail?: string,
 ): Promise<GroupPreviewDTO> {

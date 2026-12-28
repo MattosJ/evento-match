@@ -46,7 +46,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
-export interface CreateGroupPayload {
+interface CreateGroupPayload {
   title: string;
   mode: GroupMode;
   matchRule: MatchRule;
@@ -61,18 +61,18 @@ export interface CreateGroupPayload {
   itemApprovalMode: ItemApprovalMode;
 }
 
-export interface UpdateGroupPayload {
+interface UpdateGroupPayload {
   title?: string;
   description?: string | null;
   itemApprovalMode?: ItemApprovalMode;
 }
 
-export interface CreateEventItemPayload {
+interface CreateEventItemPayload {
   name: string;
   quantity?: string | null;
 }
 
-export interface SlotPayload {
+interface SlotPayload {
   dateStr: string;
   hourSlot?: string | null;
 }
@@ -90,11 +90,6 @@ export const api = {
 
   logout(): Promise<void> {
     return request<void>('/api/auth/logout', { method: 'POST' });
-  },
-
-  /** Navega para o início do fluxo OAuth (o backend redireciona ao Google). */
-  loginWithGoogle(): void {
-    window.location.href = '/api/auth/google';
   },
 
   createGroup(payload: CreateGroupPayload): Promise<{ group: Group }> {

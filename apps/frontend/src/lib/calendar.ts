@@ -22,7 +22,7 @@ export function todayStr(): string {
   return toDateStr(new Date());
 }
 
-export function toDateStr(date: Date): string {
+function toDateStr(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 

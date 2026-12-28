@@ -258,7 +258,7 @@ export function AppHeader() {
                 title="Sair"
               >
                 <LogOutIcon />
-                <span className="header-logout-label">Sair</span>
+                <span>Sair</span>
               </button>
             </div>
           )}
