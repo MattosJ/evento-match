@@ -173,7 +173,7 @@ groupsRouter.delete('/:id/invites/:inviteId', requireAuth, async (req, res) => {
  */
 groupsRouter.get('/:code', async (req, res) => {
   const { code } = codeParamSchema.parse(req.params);
-  const user = await resolveOptionalUser(req);
+  const user = await resolveOptionalUser(req, res);
   const view = await getGroupView(code, user);
   res.json(view);
 });
