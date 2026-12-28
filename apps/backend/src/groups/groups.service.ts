@@ -93,7 +93,7 @@ export async function joinGroup(
       where: { groupId_email: { groupId: group.id, email: normalizeEmail(user.email) } },
       select: { id: true, status: true },
     });
-    if (!invite || invite.status === 'DECLINED') {
+    if (!invite || invite.status !== 'PENDING') {
       throw new HttpError(403, RESTRICTED_GROUP_MESSAGE);
     }
     inviteId = invite.id;

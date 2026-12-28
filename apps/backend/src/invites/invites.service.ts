@@ -74,10 +74,8 @@ export async function createGroupInvite(
     if (existingInvite.status === 'PENDING') {
       throw new HttpError(409, 'Já existe um convite pendente para este e-mail');
     }
-    if (existingInvite.status === 'ACCEPTED') {
-      throw new HttpError(409, 'Este convite já foi aceito');
-    }
-    // Convite recusado pode ser reenviado reutilizando o registro (unique por grupo+e-mail).
+    // Convite recusado ou aceito por quem não é mais membro pode ser reenviado
+    // reutilizando o registro (unique por grupo+e-mail).
     const renewed = await prisma.groupInvite.update({
       where: { id: existingInvite.id },
       data: { status: 'PENDING', invitedById: ownerId },
@@ -165,6 +163,16 @@ export async function acceptInvite(
   const invite = await getInviteForUser(userEmail, inviteId);
   if (invite.status === 'DECLINED') {
     throw new HttpError(409, 'Este convite foi recusado');
+  }
+  if (invite.status === 'ACCEPTED') {
+    const existingMember = await prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: invite.groupId, userId } },
+      select: { id: true },
+    });
+    if (!existingMember) {
+      throw new HttpError(409, 'Este convite não está mais pendente');
+    }
+    return toGroupInviteDTO(invite);
   }
 
   const updated = await prisma.$transaction(async (tx) => {
