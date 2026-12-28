@@ -12,6 +12,13 @@ export function createApp(): Express {
 
   app.set('trust proxy', env.TRUST_PROXY);
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+
+  // Respostas da API nunca devem ser armazenadas em cache (dados de sessão/grupo).
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
   app.use(express.json());
   app.use(cookieParser(env.SESSION_SECRET));
 
