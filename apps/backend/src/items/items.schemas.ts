@@ -6,12 +6,12 @@ export const itemApprovalModeSchema = z.enum([
   'MAJORITY_ONLY',
 ]);
 
-export const createEventItemSchema = z.object({
+export const createEventItemSchema = z.strictObject({
   name: z.string().trim().min(1, 'Nome do item obrigatório').max(120, 'Nome do item muito longo'),
   quantity: z.string().trim().max(80, 'Quantidade muito longa').nullable().optional(),
 });
 
-export const itemDecisionSchema = z.object({
+export const itemDecisionSchema = z.strictObject({
   decision: z.enum(['APPROVED', 'REJECTED']),
 });
 

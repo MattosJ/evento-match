@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   confirmSlotSchema,
   createGroupSchema,
+  createInviteSchema,
+  joinGroupSchema,
   replaceAvailabilitySchema,
+  updateGroupSchema,
 } from './groups.schemas';
 
 describe('validação de datas e horários (F-07)', () => {
@@ -85,6 +88,39 @@ describe('validação de datas e horários (F-07)', () => {
     ).toThrow();
     expect(() =>
       confirmSlotSchema.parse({ dateStr: '2026-12-25', hourSlot: '23:30' }),
+    ).toThrow();
+  });
+});
+
+describe('schemas de body rejeitam campos desconhecidos (F-10)', () => {
+  it('rejeita campos extras em createGroupSchema e updateGroupSchema', () => {
+    expect(() =>
+      createGroupSchema.parse({ title: 'Evento', campoExtra: true }),
+    ).toThrow();
+    expect(updateGroupSchema.parse({ title: 'Evento' })).toMatchObject({ title: 'Evento' });
+    expect(() =>
+      updateGroupSchema.parse({ title: 'Evento', campoExtra: true }),
+    ).toThrow();
+  });
+
+  it('rejeita campos extras em joinGroupSchema e createInviteSchema', () => {
+    expect(joinGroupSchema.parse({ code: 'ABC234' })).toEqual({ code: 'ABC234' });
+    expect(() => joinGroupSchema.parse({ code: 'ABC234', extra: 1 })).toThrow();
+    expect(() =>
+      createInviteSchema.parse({ email: 'user@example.com', extra: 1 }),
+    ).toThrow();
+  });
+
+  it('rejeita campos extras em disponibilidade e confirmação, inclusive nos slots', () => {
+    expect(replaceAvailabilitySchema.parse({ slots: [] })).toEqual({ slots: [] });
+    expect(() => replaceAvailabilitySchema.parse({ slots: [], extra: 1 })).toThrow();
+    expect(() =>
+      replaceAvailabilitySchema.parse({
+        slots: [{ dateStr: '2026-12-25', hourSlot: null, extra: 1 }],
+      }),
+    ).toThrow();
+    expect(() =>
+      confirmSlotSchema.parse({ dateStr: '2026-12-25', hourSlot: null, extra: 1 }),
     ).toThrow();
   });
 });

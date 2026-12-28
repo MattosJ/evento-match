@@ -52,7 +52,7 @@ const groupCodeSchema = z
   .transform((code) => code.toUpperCase());
 
 export const createGroupSchema = z
-  .object({
+  .strictObject({
     title: z.string().trim().min(1, 'Título obrigatório').max(120),
     mode: z.enum(['DAY', 'DAY_TIME']).default('DAY'),
     matchRule: z.enum(['ALL', 'MAJORITY']).default('MAJORITY'),
@@ -85,7 +85,7 @@ export const createGroupSchema = z
   });
 
 export const updateGroupSchema = z
-  .object({
+  .strictObject({
     title: z.string().trim().min(1, 'Título obrigatório').max(120).optional(),
     description: z.string().trim().max(500, 'Descrição muito longa').nullable().optional(),
     itemApprovalMode: itemApprovalModeSchema.optional(),
@@ -100,16 +100,16 @@ export const updateGroupSchema = z
     },
   );
 
-export const joinGroupSchema = z.object({
+export const joinGroupSchema = z.strictObject({
   code: groupCodeSchema,
 });
 
-const slotSchema = z.object({
+const slotSchema = z.strictObject({
   dateStr: dateStrSchema,
   hourSlot: hourSlotSchema.nullish(),
 });
 
-export const replaceAvailabilitySchema = z.object({
+export const replaceAvailabilitySchema = z.strictObject({
   slots: z.array(slotSchema).max(500, 'Muitos slots informados'),
 });
 
@@ -136,7 +136,7 @@ export const inviteIdParamSchema = z.object({
   inviteId: z.string().trim().min(1, 'Convite inválido'),
 });
 
-export const createInviteSchema = z.object({
+export const createInviteSchema = z.strictObject({
   email: inviteEmailSchema,
 });
 
