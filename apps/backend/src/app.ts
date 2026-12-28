@@ -6,6 +6,7 @@ import { env } from './env';
 import { groupsRouter } from './groups/groups.routes';
 import { invitesRouter } from './invites/invites.routes';
 import { errorHandler } from './middleware/error';
+import { createOriginCheck } from './middleware/origin-check';
 
 export function createApp(): Express {
   const app = express();
@@ -19,8 +20,9 @@ export function createApp(): Express {
     next();
   });
 
-  app.use(express.json());
   app.use(cookieParser(env.SESSION_SECRET));
+  app.use('/api', createOriginCheck(env.WEB_ORIGIN));
+  app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
