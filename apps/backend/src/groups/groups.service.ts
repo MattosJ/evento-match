@@ -469,10 +469,10 @@ export async function leaveGroup(userId: string, groupId: string): Promise<void>
 /* ------------------------------- helpers ------------------------------ */
 
 function generateCode(length = CODE_LENGTH): string {
-  const bytes = crypto.randomBytes(length);
   let code = '';
-  for (const byte of bytes) {
-    code += CODE_ALPHABET.charAt(byte % CODE_ALPHABET.length);
+  for (let i = 0; i < length; i++) {
+    // randomInt usa rejeição de amostras (sem viés modular de `byte % 31`).
+    code += CODE_ALPHABET.charAt(crypto.randomInt(0, CODE_ALPHABET.length));
   }
   return code;
 }
