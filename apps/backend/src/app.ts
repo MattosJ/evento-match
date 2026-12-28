@@ -1,6 +1,7 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
+import helmet from 'helmet';
 import { authRouter } from './auth/auth.routes';
 import { env } from './env';
 import { groupsRouter } from './groups/groups.routes';
@@ -14,6 +15,7 @@ export function createApp(): Express {
   const rateLimiters = createRateLimiters();
 
   app.set('trust proxy', env.TRUST_PROXY);
+  app.use(helmet());
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
 
   // Respostas da API nunca devem ser armazenadas em cache (dados de sessão/grupo).
