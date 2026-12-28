@@ -12,6 +12,7 @@
     "dev:web": "npm run dev -w frontend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
     "build": "npm run build -w frontend",
+    "test": "npm run test -w backend",
     "db:push": "npm run db:push -w backend",
     "db:studio": "npm run db:studio -w backend"
   },
