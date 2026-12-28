@@ -142,11 +142,14 @@ async function getGroupDetails(code: string): Promise<GroupDetailsDTO> {
     avatarUrl: member.user.avatarUrl,
     joinedAt: member.joinedAt.toISOString(),
   }));
-  const availabilities: AvailabilityDTO[] = group.availabilities.map((availability) => ({
-    userId: availability.userId,
-    dateStr: availability.dateStr,
-    hourSlot: availability.hourSlot,
-  }));
+  const memberIds = new Set(members.map((member) => member.userId));
+  const availabilities: AvailabilityDTO[] = group.availabilities
+    .filter((availability) => memberIds.has(availability.userId))
+    .map((availability) => ({
+      userId: availability.userId,
+      dateStr: availability.dateStr,
+      hourSlot: availability.hourSlot,
+    }));
 
   return {
     group: toGroupDTO(group, group.owner),
@@ -328,12 +331,6 @@ export async function replaceAvailability(
   const group = await prisma.group.findUnique({ where: { code } });
   if (!group) throw new HttpError(404, 'Grupo não encontrado');
 
-  const membership = await prisma.groupMember.findUnique({
-    where: { groupId_userId: { groupId: group.id, userId } },
-    select: { id: true },
-  });
-  if (!membership) throw new HttpError(403, 'Você não é membro deste grupo');
-
   const rows = normalizeSlots(group, slots).map((slot) => ({
     groupId: group.id,
     userId,
@@ -341,11 +338,22 @@ export async function replaceAvailability(
     hourSlot: slot.hourSlot,
   }));
 
-  await prisma.$transaction(async (tx) => {
-    await tx.availability.deleteMany({ where: { groupId: group.id, userId } });
-    if (rows.length > 0) {
-      await tx.availability.createMany({ data: rows });
-    }
+  await runSerializableWithRetry(async () => {
+    await prisma.$transaction(
+      async (tx) => {
+        const membership = await tx.groupMember.findUnique({
+          where: { groupId_userId: { groupId: group.id, userId } },
+          select: { id: true },
+        });
+        if (!membership) throw new HttpError(403, 'Você não é membro deste grupo');
+
+        await tx.availability.deleteMany({ where: { groupId: group.id, userId } });
+        if (rows.length > 0) {
+          await tx.availability.createMany({ data: rows });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   });
 
   return getGroupDetails(code);
@@ -441,15 +449,20 @@ export async function leaveGroup(userId: string, groupId: string): Promise<void>
     throw new HttpError(400, 'O criador não pode sair do grupo; exclua o grupo');
   }
 
-  const membership = await prisma.groupMember.findUnique({
-    where: { groupId_userId: { groupId: group.id, userId } },
-    select: { id: true },
-  });
-  if (!membership) throw new HttpError(403, 'Você não é membro deste grupo');
+  await runSerializableWithRetry(async () => {
+    await prisma.$transaction(
+      async (tx) => {
+        const membership = await tx.groupMember.findUnique({
+          where: { groupId_userId: { groupId: group.id, userId } },
+          select: { id: true },
+        });
+        if (!membership) throw new HttpError(403, 'Você não é membro deste grupo');
 
-  await prisma.$transaction(async (tx) => {
-    await tx.availability.deleteMany({ where: { groupId: group.id, userId } });
-    await tx.groupMember.delete({ where: { id: membership.id } });
+        await tx.availability.deleteMany({ where: { groupId: group.id, userId } });
+        await tx.groupMember.delete({ where: { id: membership.id } });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   });
 }
 
@@ -573,6 +586,26 @@ function toTopSlotDTO(slot: MatchSlot): GroupTopSlotDTO {
     count: slot.count,
     isMatch: slot.isMatch,
   };
+}
+
+const MAX_SERIALIZABLE_ATTEMPTS = 3;
+
+/**
+ * Repete a operação quando o PostgreSQL aborta uma transação Serializable
+ * por conflito de serialização/deadlock (P2034).
+ */
+async function runSerializableWithRetry<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isSerializationFailure(error) || attempt >= MAX_SERIALIZABLE_ATTEMPTS) throw error;
+    }
+  }
+}
+
+function isSerializationFailure(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
 }
 
 function isUniqueViolation(error: unknown): boolean {

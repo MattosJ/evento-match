@@ -51,6 +51,8 @@ export function computeMatch(input: {
   const slots = new Map<string, SlotAccumulator>();
 
   for (const availability of availabilities) {
+    // Defesa em profundidade: só considera disponibilidades de membros atuais.
+    if (!orderById.has(availability.userId)) continue;
     const key = slotKey(mode, availability);
     if (key === null) continue;
 
