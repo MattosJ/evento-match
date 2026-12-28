@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { HttpError } from '../lib/http-error';
+import { logError } from '../lib/logger';
 
 export function errorHandler(
   err: unknown,
@@ -34,6 +35,6 @@ export function errorHandler(
     return;
   }
 
-  console.error(err);
+  logError('http.unhandled_error', err, { method: _req.method });
   res.status(500).json({ error: 'Erro interno do servidor' });
 }

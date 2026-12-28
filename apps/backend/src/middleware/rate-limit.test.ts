@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { setSessionCookie } from '../lib/session';
 import { errorHandler } from './error';
@@ -57,6 +57,10 @@ describe('F-06: rate limiting', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('limita requisições anônimas por IP e mantém buckets separados entre IPs', async () => {
     const { baseUrl, close } = await startMiniApp({ apiLimit: 2, authLimit: 10 });
     try {
@@ -68,6 +72,12 @@ describe('F-06: rate limiting', () => {
       const blocked = await fetch(`${baseUrl}/api/ping`);
       expect(blocked.status).toBe(429);
       expect(await blocked.json()).toMatchObject({ error: expect.any(String) });
+
+      const logged = (console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls
+        .map((call) => String(call[0]))
+        .join('\n');
+      expect(logged).toContain('security.rate_limit_exceeded');
+      expect(logged).not.toContain('127.0.0.1');
 
       const otherIp = await fetch(`${baseUrl}/api/ping`, {
         headers: { 'x-forwarded-for': '203.0.113.50' },

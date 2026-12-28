@@ -3,6 +3,7 @@ import { Router, type CookieOptions, type Response } from 'express';
 import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
 import { env } from '../env';
 import { HttpError } from '../lib/http-error';
+import { logEvent, logSecurityEvent } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import {
   clearSessionCookie,
@@ -90,6 +91,7 @@ authRouter.get('/google/callback', async (req, res) => {
     !expectedNonce ||
     !codeVerifier
   ) {
+    logSecurityEvent('oauth_rejected', { reason: 'invalid_state' });
     throw new HttpError(400, 'Falha na validação do fluxo OAuth (state inválido)');
   }
 
@@ -98,9 +100,11 @@ authRouter.get('/google/callback', async (req, res) => {
     const { tokens } = await googleClient.getToken({ code, codeVerifier });
     idToken = tokens.id_token ?? undefined;
   } catch {
+    logSecurityEvent('oauth_rejected', { reason: 'code_exchange_failed' });
     throw new HttpError(401, 'Código de autorização do Google inválido ou expirado');
   }
   if (!idToken) {
+    logSecurityEvent('oauth_rejected', { reason: 'missing_id_token' });
     throw new HttpError(502, 'Google não retornou um id_token');
   }
 
@@ -112,17 +116,21 @@ authRouter.get('/google/callback', async (req, res) => {
     });
     profile = ticket.getPayload();
   } catch {
+    logSecurityEvent('oauth_rejected', { reason: 'invalid_id_token' });
     throw new HttpError(401, 'ID token do Google inválido');
   }
 
   if (!profile?.sub) {
+    logSecurityEvent('oauth_rejected', { reason: 'missing_subject' });
     throw new HttpError(502, 'Não foi possível ler o perfil do Google');
   }
   if (profile.nonce !== expectedNonce) {
+    logSecurityEvent('oauth_rejected', { reason: 'invalid_nonce' });
     throw new HttpError(401, 'Falha na validação do fluxo OAuth (nonce inválido)');
   }
   const email = profile.email;
   if (profile.email_verified !== true || !email) {
+    logSecurityEvent('oauth_rejected', { reason: 'email_unverified' });
     throw new HttpError(401, 'E-mail da conta Google não verificado');
   }
 
@@ -142,6 +150,7 @@ authRouter.get('/google/callback', async (req, res) => {
   });
 
   setSessionCookie(res, user.id);
+  logEvent('info', 'auth.login_success');
   res.redirect(`${env.WEB_ORIGIN}/`);
 });
 

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { ipKeyGenerator, rateLimit, type RateLimitRequestHandler } from 'express-rate-limit';
+import { logSecurityEvent } from '../lib/logger';
 import { readSession } from '../lib/session';
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
@@ -19,8 +20,12 @@ export function rateLimitIpKey(req: Request): string {
   return `ip:${ipKeyGenerator(req.ip ?? '')}`;
 }
 
-function tooManyRequests(_req: Request, res: Response): void {
-  res.status(429).json({ error: 'Muitas requisições. Tente novamente em alguns minutos.' });
+function createTooManyRequestsHandler(limiter: 'api' | 'auth') {
+  return (_req: Request, res: Response): void => {
+    // Não loga IP/chave do cliente (PII).
+    logSecurityEvent('rate_limit_exceeded', { limiter });
+    res.status(429).json({ error: 'Muitas requisições. Tente novamente em alguns minutos.' });
+  };
 }
 
 export interface RateLimiters {
@@ -47,13 +52,13 @@ export function createRateLimiters(
       ...common,
       limit: options.apiLimit ?? DEFAULT_API_LIMIT,
       keyGenerator: (req) => rateLimitUserOrIpKey(req),
-      handler: tooManyRequests,
+      handler: createTooManyRequestsHandler('api'),
     }),
     auth: rateLimit({
       ...common,
       limit: options.authLimit ?? DEFAULT_AUTH_LIMIT,
       keyGenerator: (req) => rateLimitIpKey(req),
-      handler: tooManyRequests,
+      handler: createTooManyRequestsHandler('auth'),
     }),
   };
 }

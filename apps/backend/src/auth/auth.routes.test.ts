@@ -231,4 +231,31 @@ describe('OAuth Google (F-02 e F-03)', () => {
     expect(response.status).toBe(401);
     expect(mocks.userUpsert).not.toHaveBeenCalled();
   });
+
+  it('registra evento de segurança sem PII/segredos em rejeição OAuth (F-14)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const flow = await beginFlow();
+      mocks.getToken.mockResolvedValue({ tokens: { id_token: 'id-token-super-secreto' } });
+      mocks.verifyIdToken.mockResolvedValue({
+        getPayload: () => ({
+          sub: 'google-sub-1',
+          email: 'pii-secret@example.com',
+          email_verified: false,
+          nonce: flow.nonce,
+          name: 'User Name',
+        }),
+      });
+
+      const response = await callback(flow);
+      expect(response.status).toBe(401);
+      const logged = warnSpy.mock.calls.map((call) => String(call[0])).join('\n');
+      expect(logged).toContain('security.oauth_rejected');
+      expect(logged).toContain('email_unverified');
+      expect(logged).not.toContain('pii-secret@example.com');
+      expect(logged).not.toContain('id-token-super-secreto');
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });

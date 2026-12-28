@@ -1,18 +1,27 @@
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 
 describe('F-13: validação de Origin/Referer em métodos inseguros', () => {
   let server: Server;
   let baseUrl: string;
+  let warnSpy: ReturnType<typeof vi.spyOn>;
 
   beforeAll(async () => {
     server = createApp().listen(0);
     await once(server, 'listening');
     const { port } = server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${port}`;
+  });
+
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -49,6 +58,10 @@ describe('F-13: validação de Origin/Referer em métodos inseguros', () => {
       headers: { origin: 'null' },
     });
     expect(nullOrigin.status).toBe(403);
+
+    const logged = warnSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n');
+    expect(logged).toContain('security.csrf_origin_rejected');
+    expect(logged).not.toContain('evil.example');
   });
 
   it('valida Referer quando Origin está ausente', async () => {

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { HttpError } from '../lib/http-error';
+import { logSecurityEvent } from '../lib/logger';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -9,6 +10,12 @@ function normalizeOrigin(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+function rejectOrigin(req: Request, next: NextFunction): void {
+  // Sem logar Origin/Referer: são valores controlados pelo cliente.
+  logSecurityEvent('csrf_origin_rejected', { method: req.method });
+  next(new HttpError(403, 'Origem da requisição não permitida'));
 }
 
 /**
@@ -33,7 +40,7 @@ export function createOriginCheck(webOrigin: string) {
         next();
         return;
       }
-      next(new HttpError(403, 'Origem da requisição não permitida'));
+      rejectOrigin(req, next);
       return;
     }
 
@@ -43,7 +50,7 @@ export function createOriginCheck(webOrigin: string) {
         next();
         return;
       }
-      next(new HttpError(403, 'Origem da requisição não permitida'));
+      rejectOrigin(req, next);
       return;
     }
 
