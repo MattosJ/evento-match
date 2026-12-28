@@ -7,9 +7,11 @@ import { groupsRouter } from './groups/groups.routes';
 import { invitesRouter } from './invites/invites.routes';
 import { errorHandler } from './middleware/error';
 import { createOriginCheck } from './middleware/origin-check';
+import { createRateLimiters } from './middleware/rate-limit';
 
 export function createApp(): Express {
   const app = express();
+  const rateLimiters = createRateLimiters();
 
   app.set('trust proxy', env.TRUST_PROXY);
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
@@ -21,6 +23,8 @@ export function createApp(): Express {
   });
 
   app.use(cookieParser(env.SESSION_SECRET));
+  app.use('/api', rateLimiters.api);
+  app.use('/api/auth/google', rateLimiters.auth);
   app.use('/api', createOriginCheck(env.WEB_ORIGIN));
   app.use(express.json());
 
