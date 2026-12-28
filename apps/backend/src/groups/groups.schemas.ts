@@ -9,15 +9,39 @@ const inviteEmailSchema = z
   .email('E-mail inválido')
   .max(254, 'E-mail muito longo');
 
+const MIN_DATE_STR = '1900-01-01';
+const MAX_DATE_STR = '2100-12-31';
+const MAX_GROUP_RANGE_DAYS = 400;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function isValidCalendarDate(value: string): boolean {
+  const [yearRaw, monthRaw, dayRaw] = value.split('-');
+  const year = Number(yearRaw);
+  const month = Number(monthRaw);
+  const day = Number(dayRaw);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 /** Data em texto, no mesmo formato usado em Availability.dateStr. */
 const dateStrSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve estar no formato YYYY-MM-DD');
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve estar no formato YYYY-MM-DD')
+  .refine(isValidCalendarDate, 'Data inválida no calendário')
+  .refine(
+    (value) => value >= MIN_DATE_STR && value <= MAX_DATE_STR,
+    `Data deve estar entre ${MIN_DATE_STR} e ${MAX_DATE_STR}`,
+  );
 
-/** Slot de horário, ex.: "19:00". */
+/** Slot de horário, ex.: "19:00" (o app usa grade de horas cheias). */
 const hourSlotSchema = z
   .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Horário deve estar no formato HH:mm');
+  .regex(/^([01]\d|2[0-3]):00$/, 'Horário deve estar no formato HH:00');
 
 /** Código curto do grupo, normalizado para maiúsculas. */
 const groupCodeSchema = z
@@ -43,6 +67,19 @@ export const createGroupSchema = z
     message: 'startDate deve ser anterior ou igual a endDate',
     path: ['endDate'],
   })
+  .refine(
+    (group) => {
+      if (!group.startDate || !group.endDate) return true;
+      const start = Date.parse(`${group.startDate}T00:00:00.000Z`);
+      const end = Date.parse(`${group.endDate}T00:00:00.000Z`);
+      const inclusiveDays = Math.floor((end - start) / MS_PER_DAY) + 1;
+      return inclusiveDays <= MAX_GROUP_RANGE_DAYS;
+    },
+    {
+      message: `O intervalo do grupo pode ter no máximo ${MAX_GROUP_RANGE_DAYS} dias`,
+      path: ['endDate'],
+    },
+  )
   .refine((group) => group.slotStartHour < group.slotEndHour, {
     message: 'slotStartHour deve ser menor que slotEndHour',
   });
