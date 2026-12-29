@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { HttpError } from '../lib/http-error';
 import { prisma } from '../lib/prisma';
 import type { CreateEventItemInput, ItemDecisionInput } from './items.schemas';

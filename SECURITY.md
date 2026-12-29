@@ -2,27 +2,50 @@
 
 Documento da Fase 3 da auditoria de segurança, atualizado com os ajustes locais
 de `docker-compose.yml`, `Caddyfile`, `nginx.conf` e docs aplicados na fase de
-fechamento. Registra dependências com vulnerabilidades conhecidas que **não são
-alcançáveis pelo runtime HTTP** e as pendências que dependem de painel/deploy ou
-de upgrades fora do escopo.
+fechamento. Registra a resolução do F-16 (dependências) e as pendências que
+dependem de painel/deploy.
 
-## F-16 — Dependências não alcançáveis pelo runtime HTTP
+## F-16 — Dependências vulneráveis (resolvido em 2026-12-29)
 
-`npm audit` (2026-12-28) aponta 6 vulnerabilidades: **4 high e 2 moderate**.
-Nenhuma foi corrigida com `npm audit fix --force` nem com upgrade major nesta
-fase.
+O `npm audit` de 2026-12-28 apontava 6 vulnerabilidades (**4 high e 2
+moderate**): `prisma`/`@prisma/config`/`deepmerge-ts`/`effect`, `gaxios` e
+`uuid`. Resolução aplicada:
 
-| Pacote | Severidade | Cadeia | Por que não é alcançável no runtime HTTP |
-| --- | --- | --- | --- |
-| `prisma` (dev/CLI) | high | `prisma` → `@prisma/config` → `deepmerge-ts` (stack exhaustion ao mesclar grafos recursivos) e `effect` (ReDoS em `Schema.TemplateLiteral`) | O servidor em produção executa `tsx src/index.ts` e usa apenas `@prisma/client`. O pacote `prisma` é CLI/desenvolvimento e não é carregado nas rotas HTTP. |
-| `gaxios` | moderate | `gaxios` → `uuid` (falta de verificação de limites de `buffer` em `v3`/`v5`/`v6` quando `buf` é fornecido) | `gaxios` é usado pelo `google-auth-library` no fluxo OAuth/verificação de tokens. O app não passa `buf` controlado pelo atacante para `uuid` v3/v5/v6. |
+- **`prisma`/`@prisma/client` 6.19.3 → 7.10.1** e novo
+  **`@prisma/adapter-pg` 7.10.1**: schema migrado para o generator
+  `prisma-client` com saída em `apps/backend/src/generated/prisma` (ignorada no
+  git e gerada no `postinstall`); criado `apps/backend/prisma.config.ts` (lê
+  `apps/backend/.env` e resolve `DATABASE_URL`, sem exigir a variável no
+  `prisma generate`); `datasource` do schema ficou sem `url`;
+  `src/lib/prisma.ts` e `scripts/smoke.ts` instanciam `PrismaClient` com
+  `PrismaPg`; o script `db:push` passou a rodar `prisma db push && prisma
+  generate`.
+- **`google-auth-library` 9.15.1 → 11.4.1**: remove a cadeia vulnerável
+  `gaxios@6`/`uuid@9` (passa a usar `gaxios@8`); as APIs usadas
+  (`OAuth2Client`, `generateAuthUrl`, `getToken`, `verifyIdToken`,
+  `CodeChallengeMethod.S256`) foram validadas por typecheck, teste do fluxo
+  OAuth e geração real da URL com PKCE.
+- **Overrides de segurança (raiz):** `effect` 3.22.6 e `mysql2` 3.27.0, pois
+  `prisma@7.10.1` ainda fixava `effect@3.20.0` e `mysql2@3.24.4` (4 high no
+  audit). Resultado em 2026-12-29: **`npm audit` com 0 vulnerabilidades**.
+- **Node.js:** requisito agora é **>= 22.12** (`prisma` 7 aceita
+  `^20.19 || ^22.12 || >=24`; `google-auth-library` 11 exige `>=22`). Os
+  Dockerfiles usam `node:22-alpine`; em deploy nativo (ex.: Render) configurar
+  Node 22.12+ no painel.
 
-Ações pendentes — janela de upgrade dedicada (F-16, fora do escopo atual):
+Validação local (sem acessar o Neon nem rodar comandos destrutivos de banco):
+`prisma validate`, `prisma generate`, `npm run typecheck`, `npm test` (78
+testes: 67 backend + 11 frontend, incluindo teste real de `generateAuthUrl` com
+PKCE no pacote 11.4.1), `npm run build`, geração real da URL OAuth com PKCE e
+import do client gerado com `PrismaPg` via `tsx`.
+O fluxo OAuth foi coberto pelos testes com mocks; não houve chamada real de
+`getToken`/`verifyIdToken` ao Google. O schema e as migrations não mudaram, e
+`prisma db push`/smoke não foram executados (sem API/PostgreSQL local rodando).
 
-- Atualizar `prisma`/`@prisma/client` e `google-auth-library` em uma janela
-  dedicada, validando schema, migrations e fluxo OAuth antes do deploy.
-  Nenhum upgrade major foi feito neste commit.
-- Repetir `npm audit` após os upgrades e registrar o resultado aqui.
+Impacto de deploy: rebuild das imagens (`docker compose up -d --build`), pois
+`npm ci`/`postinstall` regeneram o client e as dependências mudaram. Em deploy
+nativo no Render, garantir Node 22.12+ e scripts de instalação habilitados para
+o `postinstall` (`prisma generate` não precisa de banco disponível).
 
 ## Ajustes aplicados localmente (sem painel)
 
@@ -59,6 +82,9 @@ Ações pendentes — janela de upgrade dedicada (F-16, fora do escopo atual):
 - **Proxy reverso (F-15):** `TRUST_PROXY` default `1`; ajuste no painel/ambiente
   se a cadeia de proxies mudar (ex.: `0` quando a API for exposta direto, `2`
   para CDN + nginx). Valores altos são rejeitados pelo schema (máx. 5).
+- **Node 22.12+ (F-16):** se backend/frontend rodarem nativos no Render/Vercel
+  (sem Docker), selecionar Node 22.12+ no painel e conferir que o build executa
+  o `postinstall` (`prisma generate`). O Docker já usa `node:22-alpine`.
 - **Rate limiting (F-06):** limites ativos em todos os ambientes (sem bypass de
   teste): 1000 requisições/15 min por usuário autenticado ou IP anônimo na API e
   60/15 min por IP no fluxo OAuth (`/api/auth/google*`).

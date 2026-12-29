@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Prisma, type Group, type User } from '@prisma/client';
+import { Prisma, type Group, type User } from '../generated/prisma/client';
 import {
   hasPendingInvite,
   normalizeEmail,

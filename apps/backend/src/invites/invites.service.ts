@@ -1,4 +1,4 @@
-import { Prisma, type GroupInvite } from '@prisma/client';
+import { Prisma, type GroupInvite } from '../generated/prisma/client';
 import type {
   GroupInviteDTO,
   PendingInviteDTO,

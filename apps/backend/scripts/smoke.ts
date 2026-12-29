@@ -7,9 +7,15 @@
  */
 import 'dotenv/config';
 import crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client';
 
-const prisma = new PrismaClient();
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error('DATABASE_URL é obrigatória para o smoke test');
+}
+const adapter = new PrismaPg({ connectionString });
+const prisma = new PrismaClient({ adapter });
 const base = `http://localhost:${process.env.PORT ?? '4000'}`;
 const sessionSecret = process.env.SESSION_SECRET ?? '';
 

@@ -15,8 +15,9 @@ docker-compose.yml  # postgres + api + web + caddy
 
 ## Stack
 
-- **Backend**: Express 5, Zod (validação de env e payloads), Prisma ORM, PostgreSQL, sessão em cookie HttpOnly assinado (cookie-parser) e Google OAuth 2.0 (google-auth-library).
+- **Backend**: Express 5, Zod (validação de env e payloads), Prisma ORM 7 (driver adapter `@prisma/adapter-pg`), PostgreSQL, sessão em cookie HttpOnly assinado (cookie-parser) e Google OAuth 2.0 (google-auth-library 11).
 - **Frontend**: React 19, React Router 7, Vite 7, TypeScript.
+- **Requisitos**: Node.js **>= 22.12** (exigido pelo Prisma 7 e pelo google-auth-library 11), npm e Docker (para o PostgreSQL local/produção).
 
 ## Produção em VPS free-tier (Docker + Caddy)
 
@@ -52,19 +53,23 @@ nano .env   # preencha DOMAIN, APP_URL, POSTGRES_PASSWORD, GOOGLE_CLIENT_ID/SECR
 
 ```bash
 docker compose up -d --build
-# primeira vez (cria as tabelas):
-docker compose exec api npx prisma db push
+# primeira vez (cria as tabelas e regenera o Prisma Client):
+docker compose exec api npm run db:push
 ```
 
-O Caddy emite e renova o certificado automaticamente após o DNS propagar. Para acompanhar: `docker compose logs -f caddy api`. Para atualizar depois de um `git pull`: `docker compose up -d --build`.
+O build usa `node:22-alpine` e executa `npm ci` (com `postinstall` → `prisma generate`), gerando o Prisma Client em `apps/backend/src/generated/prisma` (ignorado no git). O Caddy emite e renova o certificado automaticamente após o DNS propagar. Para acompanhar: `docker compose logs -f caddy api`. Para atualizar depois de um `git pull` (ou de mudanças em dependências/schema): `docker compose up -d --build`.
+
+> Deploy nativo sem Docker (ex.: Render): configure **Node 22.12+** no painel e mantenha o `npm ci`/`npm install` com scripts habilitados para o `postinstall` gerar o client. `DATABASE_URL` só é necessária em comandos que conectam ao banco (`db push`, `migrate`, `studio`); o `prisma generate` funciona sem ela.
 
 ## Como rodar
 
-1. Instalar dependências (npm workspaces):
+1. Instalar dependências (npm workspaces; o `postinstall` gera o Prisma Client em `apps/backend/src/generated/prisma`):
 
    ```bash
    npm install
    ```
+
+   O `apps/backend/prisma.config.ts` carrega `apps/backend/.env` para os comandos Prisma (o CLI do Prisma 7 não carrega `.env` sozinho).
 
 2. Subir o PostgreSQL (desenvolvimento usa apenas esse serviço do compose). Ele fica publicado em `localhost:5433` para não conflitar com um Postgres nativo na 5432:
 
@@ -100,7 +105,7 @@ O Caddy emite e renova o certificado automaticamente após o DNS propagar. Para 
 | --- | --- |
 | `npm run dev` | API + web em paralelo |
 | `npm run typecheck` | `tsc --noEmit` nos dois apps |
-| `npm run db:push` | Sincroniza o schema Prisma com o banco |
+| `npm run db:push` | Sincroniza o schema Prisma com o banco e regenera o client |
 | `npm run db:studio` | Prisma Studio |
 | `npx tsx scripts/smoke.ts` (em `apps/backend`) | Teste ponta a ponta da API (requer API + banco rodando) |
 
