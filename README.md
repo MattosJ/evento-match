@@ -38,6 +38,16 @@ nano .env   # preencha DOMAIN, APP_URL, POSTGRES_PASSWORD, GOOGLE_CLIENT_ID/SECR
 - Gere o `SESSION_SECRET` com `openssl rand -base64 48`.
 - No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), adicione também o redirect de produção: `https://SEU_DOMINIO/api/auth/google/callback`.
 
+### Segurança
+
+- O Postgres é publicado apenas em `127.0.0.1:5433` (nunca exposto) e o compose
+  exige `POSTGRES_PASSWORD` definida no `.env` (sem senha padrão).
+- `TRUST_PROXY` (padrão `1`) diz à API quantos proxies reversos estão na frente
+  (`trust proxy` do Express), usado para ler o IP real no rate limit. Ajuste
+  apenas se a cadeia de deploy mudar; nunca use valores altos (ver `.env.example`).
+- A borda (Caddy) aplica HSTS, CSP e headers básicos no frontend; a API aplica
+  os próprios headers via `helmet`. Detalhes e pendências: [SECURITY.md](SECURITY.md).
+
 ### 3. Subir
 
 ```bash

@@ -10,8 +10,12 @@ export const envSchema = z.object({
   GOOGLE_REDIRECT_URL: z.string().default('http://localhost:4000/api/auth/google/callback'),
   WEB_ORIGIN: z.string().default('http://localhost:5173'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET deve ter pelo menos 32 caracteres'),
-  /** Número de proxies reversos confiáveis (hops) para `trust proxy`. */
-  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+  /**
+   * F-15 — proxies reversos confiáveis (hops) para `trust proxy`. Limite alto
+   * confia em toda a cadeia e permite ao cliente forjar o IP (bypass do rate
+   * limit), então restringimos a cadeias realistas (máx. 5 hops).
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
 });
 
 export const env = envSchema.parse(process.env);

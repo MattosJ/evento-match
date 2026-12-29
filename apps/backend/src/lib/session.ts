@@ -12,7 +12,18 @@ const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_SECONDS * 1000;
 /**
  * Data final fixa da janela de transição para cookies legados (sem iat/exp):
  * 30 dias após o deploy do Lote 1 (2026-12-28). NUNCA calcular a partir do boot.
- * Remover o aceite do formato legado depois desta data.
+ *
+ * TODO(F-01) — após 2027-01-28T00:00:00Z:
+ *   1. Remover o branch `if (!raw.includes('.'))` em `readSession` abaixo
+ *      (aceite do formato legado `userId` sem `iat`/`exp`).
+ *   2. Remover o campo `legacy` de `SessionInfo` e os reemissions de cookie
+ *      legado em `requireAuth` (`if (session.legacy) setSessionCookie(...)`).
+ *   3. Remover/ajustar o teste "aceita cookie legado somente até a data fixa"
+ *      em `session.test.ts` e a constante `LEGACY_SESSION_GRACE_UNTIL_MS`.
+ *   4. Atualizar a seção "Sessão legada (F-01)" em SECURITY.md.
+ *
+ * Rastreabilidade: a constante é fixa (não deriva do boot) para que o corte
+ * seja idempotente entre deploys/restarts; ver SECURITY.md — pendência F-01.
  */
 export const LEGACY_SESSION_GRACE_UNTIL_MS = Date.UTC(2027, 0, 28, 0, 0, 0);
 

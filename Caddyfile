@@ -1,4 +1,21 @@
 # HTTPS automático (Let's Encrypt) para o domínio definido em .env
 {$DOMAIN} {
+	# F-11: headers de segurança básicos. `?` define apenas se ausente —
+	# respostas da API (/api/*) vêm com os headers do helmet e não são alteradas.
+	header {
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# CSP aplicada apenas ao frontend (index.html e assets).
+	# 'unsafe-inline' no style-src cobre o Vite inject inline style durante o dev.
+	@notapi {
+		not path /api/*
+	}
+	header @notapi Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-WZcX17vhe463WwDluDWl2RV7wV9IRWkVSF0JEzNjjOk='; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.googleusercontent.com data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
 	reverse_proxy web:80
 }

@@ -29,4 +29,10 @@ describe('F-15: trust proxy configurável por env (default 1)', () => {
     expect(() => envSchema.parse({ ...baseEnv, TRUST_PROXY: 'abc' })).toThrow();
     expect(() => envSchema.parse({ ...baseEnv, TRUST_PROXY: '1.5' })).toThrow();
   });
+
+  it('rejeita TRUST_PROXY alto o suficiente para confiar em toda a cadeia (bypass de rate limit)', () => {
+    expect(() => envSchema.parse({ ...baseEnv, TRUST_PROXY: '6' })).toThrow();
+    expect(() => envSchema.parse({ ...baseEnv, TRUST_PROXY: '99' })).toThrow();
+    expect(envSchema.parse({ ...baseEnv, TRUST_PROXY: '5' }).TRUST_PROXY).toBe(5);
+  });
 });

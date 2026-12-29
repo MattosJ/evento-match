@@ -5,13 +5,16 @@ services:
     image: postgres:17-alpine
     container_name: eventos-match-postgres
     restart: unless-stopped
-    # Host 5433 → container 5432 (evita conflito com um Postgres nativo na 5432).
-    # Em produção a api usa a rede interna (postgres:5432), sem depender disso.
+    # Host 127.0.0.1:5433 → container 5432 (evita conflito com um Postgres nativo
+    # na 5432). F-08: publicação restrita ao loopback — em produção a api usa a
+    # rede interna (postgres:5432) e o banco nunca fica exposto externamente.
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # F-08: sem fallback fraco — o compose falha se POSTGRES_PASSWORD não
+      # estiver definida no .env (erro "required variable ... is missing").
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatória no .env}
       POSTGRES_DB: eventos_match
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -32,7 +35,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/eventos_match?schema=public
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatória no .env}@postgres:5432/eventos_match?schema=public
       SESSION_SECRET: ${SESSION_SECRET}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
