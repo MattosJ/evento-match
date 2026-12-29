@@ -230,101 +230,123 @@ export function GroupPage() {
         </section>
       )}
 
-      {!confirmed && group.creatorOnlyInvite && isOwner && (
-        <GroupInvitesCard groupId={group.id} />
-      )}
+      <div className="group-layout">
+        <div className="group-column group-column-main">
+          {!isMember && (
+            <div className="group-slot group-slot-join">
+              <section className="card">
+                <h2>Você ainda não faz parte deste grupo</h2>
+                <button
+                  className="button"
+                  onClick={() => {
+                    api
+                      .joinGroup(group.code)
+                      .then(() => load())
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : 'Erro inesperado'),
+                      );
+                  }}
+                >
+                  Entrar no grupo
+                </button>
+              </section>
+            </div>
+          )}
 
-      {!confirmed && !group.creatorOnlyInvite && (
-        <section className="card">
-          <h2>Convidar</h2>
-          <p className="muted small-hint">
-            Compartilhe o link ou o código <strong>{group.code}</strong> com o pessoal.
-          </p>
-          <div className="row-actions">
-            <a
-              className="button wa"
-              href={whatsappUrl(inviteMessage(group))}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Enviar convite no WhatsApp
-            </a>
-            <button className="ghost" onClick={() => void handleCopy()}>
-              {copied ? 'Link copiado ✓' : 'Copiar link'}
-            </button>
+          {isMember && !confirmed && (
+            <div className="group-slot group-slot-availability">
+              <AvailabilityEditor
+                details={details}
+                meId={me.id}
+                onSaved={(updated) => setView(updated)}
+              />
+            </div>
+          )}
+
+          {isMember && (
+            <div className="group-slot group-slot-items">
+              <GroupItemsCard
+                groupId={group.id}
+                meId={me.id}
+                isOwner={isOwner}
+                itemApprovalMode={group.itemApprovalMode}
+                membersCount={members.length}
+                confirmed={confirmed}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="group-column group-column-side">
+          {!confirmed && group.creatorOnlyInvite && isOwner && (
+            <div className="group-slot group-slot-invite">
+              <GroupInvitesCard groupId={group.id} />
+            </div>
+          )}
+
+          {!confirmed && !group.creatorOnlyInvite && (
+            <div className="group-slot group-slot-invite">
+              <section className="card">
+                <h2>Convidar</h2>
+                <p className="muted small-hint">
+                  Compartilhe o link ou o código <strong>{group.code}</strong> com o pessoal.
+                </p>
+                <div className="row-actions">
+                  <a
+                    className="button wa"
+                    href={whatsappUrl(inviteMessage(group))}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Enviar convite no WhatsApp
+                  </a>
+                  <button className="ghost" onClick={() => void handleCopy()}>
+                    {copied ? 'Link copiado ✓' : 'Copiar link'}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          <div className="group-slot group-slot-ranking">
+            <MatchList
+              details={details}
+              isOwner={isOwner}
+              onConfirm={handleConfirm}
+              confirmingKey={confirmingKey}
+            />
           </div>
-        </section>
-      )}
 
-      {!isMember && (
-        <section className="card">
-          <h2>Você ainda não faz parte deste grupo</h2>
-          <button
-            className="button"
-            onClick={() => {
-              api
-                .joinGroup(group.code)
-                .then(() => load())
-                .catch((err) => setError(err instanceof Error ? err.message : 'Erro inesperado'));
-            }}
-          >
-            Entrar no grupo
-          </button>
-        </section>
-      )}
-
-      {isMember && !confirmed && (
-        <AvailabilityEditor
-          details={details}
-          meId={me.id}
-          onSaved={(updated) => setView(updated)}
-        />
-      )}
-
-      {isMember && (
-        <GroupItemsCard
-          groupId={group.id}
-          meId={me.id}
-          isOwner={isOwner}
-          itemApprovalMode={group.itemApprovalMode}
-          membersCount={members.length}
-          confirmed={confirmed}
-        />
-      )}
-
-      <section className="card">
-        <h2>Membros ({members.length})</h2>
-        <ul className="member-list">
-          {members.map((member) => (
-            <li key={member.userId}>
-              {member.avatarUrl ? (
-                <img src={member.avatarUrl} alt="" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="avatar-fallback">{member.name.charAt(0).toUpperCase()}</span>
-              )}
-              <span className="member-name">
-                {member.name}
-                {member.userId === me.id ? ' (você)' : ''}
-                {member.userId === group.owner.id ? ' · criador' : ''}
-              </span>
-              <span
-                className={
-                  respondedIds.has(member.userId) ? 'resp resp-ok' : 'resp resp-wait'
-                }
-              >
-                {respondedIds.has(member.userId) ? '✓ respondeu' : 'aguardando'}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <MatchList
-        details={details}
-        isOwner={isOwner}
-        onConfirm={handleConfirm}
-        confirmingKey={confirmingKey}
-      />
+          <div className="group-slot group-slot-members">
+            <section className="card">
+              <h2>Membros ({members.length})</h2>
+              <ul className="member-list">
+                {members.map((member) => (
+                  <li key={member.userId}>
+                    {member.avatarUrl ? (
+                      <img src={member.avatarUrl} alt="" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="avatar-fallback">{member.name.charAt(0).toUpperCase()}</span>
+                    )}
+                    <span className="member-name">
+                      {member.name}
+                      {member.userId === me.id ? ' (você)' : ''}
+                      {member.userId === group.owner.id ? ' · criador' : ''}
+                    </span>
+                    <span
+                      className={
+                        respondedIds.has(member.userId) ? 'resp resp-ok' : 'resp resp-wait'
+                      }
+                    >
+                      {respondedIds.has(member.userId) ? '✓ respondeu' : 'aguardando'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </div>
+      </div>
 
       {editOpen && (
         <EditGroupModal

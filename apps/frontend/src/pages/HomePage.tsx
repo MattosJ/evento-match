@@ -101,11 +101,23 @@ export function HomePage() {
         {auth.status === 'loading' ? (
           <HomeActionsSkeleton />
         ) : (
-          <>
-            <JoinGroupCard isLoggedIn={isLoggedIn} />
-            {isLoggedIn && <HomeGroupsPreview state={groupsState} onRetry={retryGroups} />}
-            <CreateGroupSection isLoggedIn={isLoggedIn} />
-          </>
+          <div className={`home-layout${isLoggedIn ? '' : ' is-anonymous'}`}>
+            <div className="home-column home-column-side">
+              <div className="home-slot home-slot-join">
+                <JoinGroupCard isLoggedIn={isLoggedIn} />
+              </div>
+              <div className="home-slot home-slot-create">
+                <CreateGroupSection isLoggedIn={isLoggedIn} />
+              </div>
+            </div>
+            {isLoggedIn && (
+              <div className="home-column home-column-main">
+                <div className="home-slot home-slot-groups">
+                  <HomeGroupsPreview state={groupsState} onRetry={retryGroups} />
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </main>
